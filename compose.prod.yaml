@@ -1,0 +1,4 @@
+services:
+  synsport:
+    environment:
+      SYNSPORT_ENV: production

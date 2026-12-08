@@ -1,0 +1,28 @@
+services:
+  synsport:
+    build: .
+    environment:
+      FORWARDED_ALLOW_IPS: ${SYNSPORT_TRUSTED_PROXY_IPS:-127.0.0.1}
+      SYNSPORT_ENV: production
+      SYNSPORT_APP_ORIGIN: ${SYNSPORT_APP_ORIGIN:?Set the final HTTPS origin in .env}
+      SYNSPORT_SESSION_SECRET: ${SYNSPORT_SESSION_SECRET:?Set the session secret in .env}
+      SYNSPORT_TURNSTILE_SITE_KEY: ${SYNSPORT_TURNSTILE_SITE_KEY:?Set the production Turnstile site key in .env}
+      SYNSPORT_TURNSTILE_SECRET_KEY: ${SYNSPORT_TURNSTILE_SECRET_KEY:?Set the production Turnstile secret in .env}
+      SYNSPORT_TURNSTILE_HOSTNAME: ${SYNSPORT_TURNSTILE_HOSTNAME:?Set the Turnstile hostname in .env}
+      SYNSPORT_SMTP_HOST: ${SYNSPORT_SMTP_HOST:?Set the SMTP host in .env}
+      SYNSPORT_SMTP_FROM: ${SYNSPORT_SMTP_FROM:?Set the SMTP sender in .env}
+      SYNSPORT_SMTP_PORT: ${SYNSPORT_SMTP_PORT:-465}
+      SYNSPORT_SMTP_USERNAME: ${SYNSPORT_SMTP_USERNAME:-}
+      SYNSPORT_SMTP_PASSWORD: ${SYNSPORT_SMTP_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${SYNSPORT_PORT:-8000}:8000"
+    volumes:
+      - synsport_data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  synsport_data:

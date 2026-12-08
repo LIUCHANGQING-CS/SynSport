@@ -1,0 +1,123 @@
+"""Single-use UTM student email activation."""
+import re
+import secrets
+import time
+from typing import Annotated
+
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from pydantic import BaseModel, Field, StringConstraints, field_validator
+
+from .. import auth_portal as portal
+from ..security import audit, authenticate, password_hash, session_digest
+
+STUDENT_DOMAIN = "graduate.utm.my"
+TOKEN_SECONDS = 1800
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS signup_links (
+    email TEXT PRIMARY KEY,
+    digest TEXT NOT NULL UNIQUE,
+    expires INTEGER NOT NULL
+);
+"""
+
+
+def is_student(email):
+    if not isinstance(email, str):
+        return False
+    username, _, domain = email.casefold().rpartition("@")
+    return domain == STUDENT_DOMAIN and re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", username) is not None
+
+
+def require_student(connection, request):
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        portal.require_auth_origin(request)
+    user = authenticate(connection, request)
+    email = connection.execute("SELECT email FROM verified_emails WHERE account=?", (user["id"],)).fetchone()
+    if not email or not is_student(email[0]):
+        raise HTTPException(403, "A verified UTM student email is required.")
+    return user
+
+
+class Challenge(BaseModel):
+    challenge: str = Field(default="", max_length=2048)
+
+
+class RegistrationRequest(Challenge):
+    email: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=3, max_length=254, pattern=r"^[^\s@]+@[^\s@]+$"
+    )]
+
+    @field_validator("email")
+    @classmethod
+    def student_email(cls, value):
+        if not is_student(value):
+            raise ValueError(f"Use your UTM student email (@{STUDENT_DOMAIN}).")
+        return value.casefold()
+
+
+class Activation(Challenge):
+    token: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
+    password: str = Field(min_length=12, max_length=256)
+    confirm_password: str = Field(min_length=12, max_length=256)
+
+
+def registered(connection, email):
+    return connection.execute("SELECT 1 FROM verified_emails WHERE email=?", (email,)).fetchone() is not None
+
+
+def router(db):
+    routes = APIRouter(prefix="/api/auth/register", tags=["Student registration"])
+
+    def deliver_link(email):
+        now = int(time.time())
+        token = secrets.token_urlsafe(32)
+        with db() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute("DELETE FROM signup_links WHERE expires<=?", (now,))
+            if registered(connection, email):
+                return
+            previous = connection.execute("SELECT expires FROM signup_links WHERE email=?", (email,)).fetchone()
+            if previous and previous["expires"] > now + TOKEN_SECONDS - 60:
+                return
+            connection.execute("INSERT OR REPLACE INTO signup_links VALUES(?,?,?)",
+                               (email, session_digest(token), now + TOKEN_SECONDS))
+        portal.send_registration(email, token)
+
+    @routes.post("/link", status_code=202)
+    def send_link(payload: RegistrationRequest, request: Request, background: BackgroundTasks):
+        if not portal.provider_config()["registration"]:
+            raise HTTPException(503, "Email registration is not configured. Contact support.")
+        portal.verify_challenge(db, request, payload.challenge)
+        with db() as connection:
+            if registered(connection, payload.email):
+                raise HTTPException(409, "An account with this email already exists. Sign in instead.")
+        background.add_task(deliver_link, payload.email)
+        return {"accepted": True}
+
+    @routes.post("/activate", status_code=201)
+    def activate(payload: Activation, request: Request):
+        portal.verify_challenge(db, request, payload.challenge)
+        if payload.password != payload.confirm_password:
+            raise HTTPException(422, "Passwords do not match.")
+        digest = session_digest(payload.token)
+        error = "This verification link is invalid, expired, or already used. Request a new link."
+        with db() as connection:
+            match = connection.execute("SELECT 1 FROM signup_links WHERE digest=? AND expires>?",
+                                       (digest, int(time.time()))).fetchone()
+        if not match:
+            raise HTTPException(422, error)
+        hashed = password_hash(payload.password)
+        with db() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute("DELETE FROM signup_links WHERE digest=? AND expires>? RETURNING email",
+                                     (digest, int(time.time()))).fetchone()
+            if not row or not is_student(row["email"]) or registered(connection, row["email"]):
+                raise HTTPException(422, error)
+            account = connection.execute("INSERT INTO accounts(username,password_hash,role) VALUES(?,?,'researcher')",
+                                         ("email-" + secrets.token_hex(12), hashed)).lastrowid
+            connection.execute("INSERT INTO verified_emails VALUES(?,?)", (account, row["email"]))
+            audit(connection, account, "account_registered")
+            code = connection.execute("SELECT code FROM account_numbers WHERE account_id=?", (account,)).fetchone()[0]
+            return {"registered": True, "account_id": code}
+
+    return routes

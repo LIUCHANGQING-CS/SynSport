@@ -1,0 +1,5 @@
+fastapi==0.141.1
+uvicorn==0.52.1
+python-dotenv>=1.1,<2
+argon2-cffi>=25.1,<26
+
