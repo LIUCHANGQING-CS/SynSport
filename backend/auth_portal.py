@@ -167,8 +167,13 @@ def send_mail(email, subject, body):
     message["Subject"] = subject
     message.set_content(body)
     try:
-        with smtplib.SMTP_SSL(env("SMTP_HOST"), int(env("SMTP_PORT") or "465"),
-                              context=ssl.create_default_context(), timeout=10) as smtp:
+        port = int(env("SMTP_PORT") or "587")
+        context = ssl.create_default_context()
+        transport = smtplib.SMTP_SSL if port == 465 else smtplib.SMTP
+        with transport(env("SMTP_HOST"), port, timeout=10,
+                       **({"context": context} if port == 465 else {})) as smtp:
+            if port != 465:
+                smtp.starttls(context=context)
             if env("SMTP_USERNAME"):
                 smtp.login(env("SMTP_USERNAME"), env("SMTP_PASSWORD"))
             smtp.send_message(message)
