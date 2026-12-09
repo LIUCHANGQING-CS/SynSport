@@ -161,6 +161,7 @@ class MailDeliveryError(Exception):
 
 def send_mail(email, subject, body):
     import logging
+    logger = logging.getLogger("uvicorn.error")
     message = EmailMessage()
     message["From"], message["To"] = env("SMTP_FROM"), email
     message["Subject"] = subject
@@ -172,5 +173,6 @@ def send_mail(email, subject, body):
                 smtp.login(env("SMTP_USERNAME"), env("SMTP_PASSWORD"))
             smtp.send_message(message)
     except (OSError, ValueError, smtplib.SMTPException) as exc:
-        logging.getLogger("synsport").warning("Authentication email delivery failed: %s", type(exc).__name__)
+        logger.warning("Authentication email delivery failed: %s", type(exc).__name__)
         raise MailDeliveryError from exc
+    logger.info("Authentication email accepted by SMTP for recipient domain %s", email.rsplit("@", 1)[-1])
