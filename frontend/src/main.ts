@@ -1,10 +1,11 @@
 import { createApp } from 'vue'
 import App from './App.vue'
-import ManagementApp from './ManagementApp.vue'
 import SportsApp from './SportsApp.vue'
+import AdminApp from './AdminApp.vue'
 import { isManagementLocation } from './workspaceSession'
 import './style.css'
 
 const locationUrl = new URL(location.href)
-const entry = locationUrl.pathname === '/sports' ? SportsApp : isManagementLocation(locationUrl) ? ManagementApp : App
+const entry = isManagementLocation(locationUrl) ? AdminApp
+  : locationUrl.pathname === '/sports' ? SportsApp : App
 createApp(entry).mount('#app')

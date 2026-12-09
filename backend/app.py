@@ -147,6 +147,21 @@ def whoami(request: Request):
         return dict(authenticate(connection, request))
 
 
+@app.get("/api/admin2223/overview")
+def admin_overview(request: Request):
+    with db() as connection:
+        user = authenticate(connection, request)
+        if user["role"] != "admin":
+            raise HTTPException(403, "Administrator access required.")
+        return {
+            "accounts": connection.execute("SELECT count(*) FROM verified_emails").fetchone()[0],
+            "profiles": connection.execute("SELECT count(*) FROM profiles").fetchone()[0],
+            "draft_sessions": connection.execute("SELECT count(*) FROM activities WHERE status='draft'").fetchone()[0],
+            "published_sessions": connection.execute("SELECT count(*) FROM activities WHERE status='published'").fetchone()[0],
+            "cancelled_sessions": connection.execute("SELECT count(*) FROM activities WHERE status='cancelled'").fetchone()[0],
+        }
+
+
 @app.post("/api/auth/logout")
 def logout(request: Request, response: Response):
     portal.require_auth_origin(request)
