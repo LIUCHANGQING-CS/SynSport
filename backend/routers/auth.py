@@ -12,6 +12,7 @@ from ..security import audit, authenticate, password_hash, session_digest
 
 STUDENT_DOMAIN = "graduate.utm.my"
 TOKEN_SECONDS = 1800
+SEND_INTERVAL_SECONDS = 30
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS signup_links (
     email TEXT PRIMARY KEY,
@@ -77,8 +78,11 @@ def router(db):
             if registered(connection, email):
                 return
             previous = connection.execute("SELECT expires FROM signup_links WHERE email=?", (email,)).fetchone()
-            if previous and previous["expires"] > now + TOKEN_SECONDS - 60:
-                return
+            if previous:
+                retry_after = previous["expires"] - (now + TOKEN_SECONDS - SEND_INTERVAL_SECONDS)
+                if retry_after > 0:
+                    raise HTTPException(429, "Wait 30 seconds before requesting another verification link.",
+                                        headers={"Retry-After": str(retry_after)})
             connection.execute("INSERT OR REPLACE INTO signup_links VALUES(?,?,?)",
                                (email, session_digest(token), now + TOKEN_SECONDS))
         try:
