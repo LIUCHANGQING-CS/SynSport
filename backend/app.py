@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import asynccontextmanager, closing, contextmanager
 from pathlib import Path
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -108,15 +108,20 @@ def deliver_reset(email):
         if not account:
             return
         token = portal.issue_link(connection, "reset", email, account["account"])
-    portal.send_reset(email, token)
+    try:
+        portal.send_reset(email, token)
+    except portal.MailDeliveryError:
+        with db() as connection:
+            connection.execute("DELETE FROM auth_links WHERE digest=? AND purpose='reset'", (session_digest(token),))
+        raise HTTPException(503, "Email delivery is unavailable. Please try again later.") from None
 
 
 @app.post("/api/auth/reset/request", status_code=202)
-def request_reset(payload: EmailChallenge, request: Request, background: BackgroundTasks):
+def request_reset(payload: EmailChallenge, request: Request):
     if not portal.provider_config()["reset"]:
         raise HTTPException(503, "Password recovery is not configured. Contact support.")
     portal.verify_challenge(db, request, payload.challenge)
-    background.add_task(deliver_reset, payload.email.strip().casefold())
+    deliver_reset(payload.email.strip().casefold())
     return {"accepted": True}
 
 

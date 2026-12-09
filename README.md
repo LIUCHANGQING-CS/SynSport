@@ -10,6 +10,6 @@ Copy `.env.full.example` to a private `.env`. Set the real HTTPS origin, a rando
 docker compose -f compose.full.yaml -f compose.prod.yaml up --build -d --wait
 ```
 
-Point the HTTPS reverse proxy to `127.0.0.1:8000`. Check `GET /api/health`. Registration and password reset remain unavailable until Turnstile and SMTP are configured. No credentials or user data are included.
+Point the HTTPS reverse proxy to `127.0.0.1:8000`. Check `GET /api/health`. Registration and password reset remain unavailable until Turnstile and SMTP are configured. The example SMTP host is `smtp.exmail.qq.com` on port `465` with SSL. In Coolify Dockerfile deployments, set every `SYNSPORT_*` value in the application Environment Variables screen; the example file is not loaded automatically. Set `SYNSPORT_SMTP_PASSWORD` there. No SMTP password or user data are included.
 
 The active SQLite tables are listed in `docs/sprint-1/database-design.md`.

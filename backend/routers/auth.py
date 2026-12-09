@@ -4,7 +4,7 @@ import secrets
 import time
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from .. import auth_portal as portal
@@ -81,17 +81,22 @@ def router(db):
                 return
             connection.execute("INSERT OR REPLACE INTO signup_links VALUES(?,?,?)",
                                (email, session_digest(token), now + TOKEN_SECONDS))
-        portal.send_registration(email, token)
+        try:
+            portal.send_registration(email, token)
+        except portal.MailDeliveryError:
+            with db() as connection:
+                connection.execute("DELETE FROM signup_links WHERE email=? AND digest=?", (email, session_digest(token)))
+            raise HTTPException(503, "Email delivery is unavailable. Please try again later.") from None
 
     @routes.post("/link", status_code=202)
-    def send_link(payload: RegistrationRequest, request: Request, background: BackgroundTasks):
+    def send_link(payload: RegistrationRequest, request: Request):
         if not portal.provider_config()["registration"]:
             raise HTTPException(503, "Email registration is not configured. Contact support.")
         portal.verify_challenge(db, request, payload.challenge)
         with db() as connection:
             if registered(connection, payload.email):
                 raise HTTPException(409, "An account with this email already exists. Sign in instead.")
-        background.add_task(deliver_link, payload.email)
+        deliver_link(payload.email)
         return {"accepted": True}
 
     @routes.post("/activate", status_code=201)

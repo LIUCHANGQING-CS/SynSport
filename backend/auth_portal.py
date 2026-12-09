@@ -63,7 +63,7 @@ def provider_config():
     test_pair = development() and site in TEST_SITE_KEYS and secret in TEST_SECRET_KEYS
     enabled = bool(valid_origin and len(env("SESSION_SECRET")) >= 32 and site and secret
                    and hostname == app_url.hostname and (test_pair or not dummy_key))
-    reset = bool(enabled and env("SMTP_HOST") and env("SMTP_FROM"))
+    reset = bool(enabled and all(env(key) for key in ("SMTP_HOST", "SMTP_FROM", "SMTP_USERNAME", "SMTP_PASSWORD")))
     return {"site_key": site if enabled else "", "reset": reset, "registration": reset}
 
 
@@ -155,6 +155,10 @@ def send_reset(email, token):
               + "\n\nIf you did not request this, you can ignore this email.")
 
 
+class MailDeliveryError(Exception):
+    """The SMTP server did not accept an authentication email."""
+
+
 def send_mail(email, subject, body):
     import logging
     message = EmailMessage()
@@ -167,5 +171,6 @@ def send_mail(email, subject, body):
             if env("SMTP_USERNAME"):
                 smtp.login(env("SMTP_USERNAME"), env("SMTP_PASSWORD"))
             smtp.send_message(message)
-    except (OSError, ValueError, smtplib.SMTPException):
-        logging.getLogger("synsport").warning("Authentication email delivery failed")
+    except (OSError, ValueError, smtplib.SMTPException) as exc:
+        logging.getLogger("synsport").warning("Authentication email delivery failed: %s", type(exc).__name__)
+        raise MailDeliveryError from exc
