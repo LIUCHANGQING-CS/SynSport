@@ -1,15 +1,62 @@
-# SynSport — Sprint 1 production package
+# SynSport
 
-This package contains the Vue frontend and FastAPI backend for PB01–PB04. SQLite is created at `/app/data/synsport.sqlite3` in the persistent `synsport_data` Docker volume. It starts empty; old `research.sqlite3` data is not imported.
+**Find your people. Play your game.**
 
-## Configure and start
+SynSport is a web-based sports coordination platform designed to help UTM students find sports partners, organize activities, and discover suitable sports sessions.
 
-Copy `.env.full.example` to a private `.env`. Set the real HTTPS origin, a random `SYNSPORT_SESSION_SECRET` of at least 32 characters, production Cloudflare Turnstile keys and hostname, and SMTP sender/server credentials. Replace `synsport.example.org` in `infrastructure/Caddyfile` with your domain.
+Originally developed as the **UTM FitMate and Court Buddy** project, SynSport brings sports coordination into one simple and accessible platform.
 
-```sh
-docker compose -f compose.full.yaml -f compose.prod.yaml up --build -d --wait
-```
+## Project Resources
 
-Point the HTTPS reverse proxy to `127.0.0.1:8000`. Check `GET /api/health`. Registration and password reset remain unavailable until Turnstile and SMTP are configured. The example SMTP host is `smtp.gmail.com` on port `587` with STARTTLS. In Coolify Dockerfile deployments, set every `SYNSPORT_*` value in the application Environment Variables screen; the example file is not loaded automatically. Set `SYNSPORT_SMTP_PASSWORD` there. No SMTP password or user data are included.
+| Resource | Link |
+|---|---|
+| Live Application | [SynSport](https://synsport.astlora.com/) |
+| Agile Tracker | [Trello Sprint 1](https://trello.com/b/RtW8ufVq/sprint-1) |
 
-The active SQLite tables are listed in `docs/sprint-1/database-design.md`.
+## Features
+
+### Sprint 1
+
+- **PB01 — UTM Email Registration & Verification:** Secure account registration and email verification.
+- **PB02 — Sports Profile & Availability:** Sports preferences, skill levels, weekly availability, and privacy settings.
+- **PB03 — Session Creation & Management:** Create, publish, edit, and cancel sports sessions.
+- **PB04 — Session Discovery & Filtering:** Browse and filter sports sessions by sport, date, time, and skill level.
+
+## Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | Vue.js, TypeScript, Tailwind CSS |
+| Backend | Python, FastAPI |
+| Database | SQLite |
+| Deployment | Docker, Coolify, Linux |
+| Version Control | Git, GitHub |
+| Project Management | Trello |
+
+## Academic Information
+
+| Item | Description |
+|---|---|
+| University | Universiti Teknologi Malaysia |
+| Faculty | Faculty of Computing |
+| Course | SCSE2243 – Application Development 1 |
+| Section | 01 |
+| Academic Session | Semester I, 2026/2027 |
+| Project Supervisor | Assoc. Prof. Dr. Mohd. Yazid bin Idris |
+
+## Team Members
+
+| Name | Matric Number |
+|---|---|
+| Liu Changqing | A24CS4084 |
+| Liu Changlin | A24CS4055 |
+| Li Weiheng | A24CS4050 |
+| Huang Xinyi | A24CS4051 |
+
+## Project Status
+
+Sprint 1 focuses on the core foundation of SynSport. Future development will introduce participation requests, waiting lists, group communication, attendance tracking, and achievements.
+
+---
+
+**Less planning, more playing.**
