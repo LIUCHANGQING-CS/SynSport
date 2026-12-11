@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import AvatarCropper from './AvatarCropper.vue'
 import { api, errorText, label, skills, sports, weekdays, type Profile, type Sport } from './sportsApi'
 
-const profile = ref<Profile>({ display_name: '', visibility: 'private', share_availability: false, preferences: [], availability: [] })
+const blankProfile = (): Profile => ({ display_name: '', visibility: 'private', share_availability: false,
+  contact_email: '', contact_phone: '', share_contact: false, avatar_url: null, preferences: [], availability: [] })
+const profile = ref<Profile>(blankProfile())
+const cropFile = ref<File>()
+const pendingAvatar = ref('')
+const avatarInput = ref<HTMLInputElement>()
+const avatarPreview = computed(() => pendingAvatar.value ? 'data:image/jpeg;base64,' + pendingAvatar.value : profile.value.avatar_url)
 const loading = ref(true)
 const saving = ref(false)
 const ready = ref(false)
@@ -17,7 +24,38 @@ function toggleSport(sport: Sport, enabled: boolean) {
   if (!enabled) profile.value.preferences = profile.value.preferences.filter(item => item.sport !== sport)
 }
 function setVisibility() {
-  if (profile.value.visibility === 'private') profile.value.share_availability = false
+  if (profile.value.visibility === 'private') {
+    profile.value.share_availability = false
+    profile.value.share_contact = false
+  }
+}
+function chooseAvatar(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  error.value = ''
+  if (!file) return
+  if (!['image/png', 'image/jpeg'].includes(file.type) || !/\.(png|jpe?g)$/i.test(file.name)) {
+    error.value = 'Choose a PNG or JPG photo.'
+  } else if (file.size > 8 * 1024 * 1024) {
+    error.value = 'Choose a photo no larger than 8 MB.'
+  } else cropFile.value = file
+  if (avatarInput.value) avatarInput.value.value = ''
+}
+function finishCrop(data: string) {
+  pendingAvatar.value = data
+  cropFile.value = undefined
+  message.value = 'Photo ready. Save your profile to upload it.'
+}
+async function removeAvatar() {
+  pendingAvatar.value = ''
+  if (!profile.value.avatar_url) return
+  saving.value = true
+  error.value = ''
+  try {
+    await api('sports/profiles/me/avatar', 'DELETE')
+    profile.value.avatar_url = null
+    message.value = 'Profile photo removed.'
+  } catch (cause) { error.value = errorText(cause) }
+  finally { saving.value = false }
 }
 function addSlot() {
   const unusedDay = weekdays.findIndex((_, index) => !profile.value.availability.some(slot => slot.weekday === index))
@@ -40,7 +78,7 @@ async function load() {
   try {
     const result = await api<{ profile: Profile | null }>('sports/profiles/me')
     hasProfile.value = !!result.profile
-    profile.value = result.profile ?? { display_name: '', visibility: 'private', share_availability: false, preferences: [], availability: [] }
+    profile.value = result.profile ?? blankProfile()
     ready.value = true
   } catch (cause) {
     ready.value = false
@@ -58,6 +96,11 @@ async function save() {
     const result = await api<{ profile: Profile }>('sports/profiles/me', 'PUT', profile.value)
     profile.value = result.profile
     hasProfile.value = true
+    if (pendingAvatar.value) {
+      await api('sports/profiles/me/avatar', 'PUT', { data: pendingAvatar.value })
+      pendingAvatar.value = ''
+      profile.value.avatar_url = '/api/sports/profiles/me/avatar?v=' + Date.now()
+    }
     message.value = 'Your sports profile has been saved.'
   } catch (cause) {
     error.value = errorText(cause)
@@ -85,6 +128,9 @@ onMounted(load)
       <p v-if="!hasProfile" class="border-l-2 border-[#208f7f] bg-[#e5efea] px-4 py-3 text-sm text-[#345c50]">Your profile is empty. Add a display name to create it.</p>
       <fieldset :disabled="saving" class="min-w-0 border border-[#c9d2ca] bg-[#f8f7f3] p-4 sm:p-6">
         <legend class="px-2 text-lg font-bold">Profile and privacy</legend>
+        <div class="profile-photo-row"><div class="profile-photo-preview"><img v-if="avatarPreview" :src="avatarPreview" alt="Your profile photo"><span v-else aria-hidden="true">{{ profile.display_name.trim().slice(0, 1).toUpperCase() || 'S' }}</span></div>
+          <div><h2>Profile photo</h2><p>Upload a PNG or JPG, then crop it before saving.</p><div class="profile-photo-actions"><label class="secondary profile-photo-picker">Choose photo<input ref="avatarInput" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" @change="chooseAvatar"></label>
+            <button v-if="avatarPreview" type="button" class="text-link" @click="removeAvatar">Remove photo</button></div></div></div>
         <div class="grid gap-5 md:grid-cols-2">
           <label class="block font-semibold">Display name
             <input v-model.trim="profile.display_name" class="field mt-2" required minlength="1" maxlength="80" autocomplete="nickname" placeholder="How players will know you">
@@ -101,6 +147,13 @@ onMounted(load)
           Share my weekly availability with members who can view my profile
         </label>
         <p class="mt-2 text-sm text-[#52615a]">Your availability stays private unless you enable member visibility and sharing.</p>
+        <div class="profile-contact-fields"><h2>Contact details <span>Optional</span></h2><p>Stored with your account. Only visible to other members if you explicitly share them.</p>
+          <div class="grid gap-5 md:grid-cols-2"><label class="block font-semibold">Contact email
+            <input v-model.trim="profile.contact_email" type="email" class="field mt-2" maxlength="254" autocomplete="email" placeholder="name@example.com"></label>
+            <label class="block font-semibold">Phone number
+              <input v-model.trim="profile.contact_phone" type="tel" class="field mt-2" maxlength="32" autocomplete="tel" placeholder="+60 …"></label></div>
+          <label class="mt-4 flex items-start gap-3 text-sm leading-6"><input v-model="profile.share_contact" type="checkbox" class="mt-1.5" :disabled="profile.visibility === 'private'">
+            Share these contact details with members who can view my profile</label></div>
       </fieldset>
 
       <fieldset :disabled="saving" class="min-w-0 border border-[#c9d2ca] bg-[#f8f7f3] p-4 sm:p-6">
@@ -149,5 +202,6 @@ onMounted(load)
         <button class="primary min-w-36" :disabled="saving">{{ saving ? 'Saving…' : 'Save profile' }}</button>
       </div>
     </form>
+    <AvatarCropper v-if="cropFile" :file="cropFile" @confirm="finishCrop" @cancel="cropFile = undefined" />
   </section>
 </template>

@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import auth_portal as portal
-from .routers import activity, auth, profile
+from .routers import activity, auth, community, profile, tickets
 from .security import COOKIE, SCHEMA, authenticate, hasher, password_hash, session_digest, verify_login
 
 
@@ -33,7 +33,7 @@ def initialize_database():
     with db() as connection:
         database.chmod(0o600)
         connection.execute("PRAGMA journal_mode=WAL")
-        connection.executescript(SCHEMA + portal.AUTH_SCHEMA + auth.SCHEMA + profile.SCHEMA + activity.SCHEMA)
+        connection.executescript(SCHEMA + portal.AUTH_SCHEMA + auth.SCHEMA + profile.SCHEMA + activity.SCHEMA + tickets.SCHEMA + community.SCHEMA)
         provision_admin(connection)
 
 
@@ -254,6 +254,8 @@ def logout(request: Request, response: Response):
 app.include_router(auth.router(db))
 app.include_router(profile.router(db))
 app.include_router(activity.router(db))
+app.include_router(tickets.router(db))
+app.include_router(community.router(db))
 
 
 dist = Path(__file__).resolve().parents[1] / "frontend" / "dist"

@@ -18,6 +18,8 @@ export function workspaceReturn(value: string | null) {
     if (target.origin === location.origin && isWorkspaceLocation(target)) {
       return workspacePath + target.search + target.hash
     }
+    if (target.origin === location.origin && ['/dashboard', '/notifications', '/partners', '/facilities', '/calendar', '/tournaments', '/clubs', '/messages', '/connections', '/history', '/statistics', '/achievements', '/settings'].includes(target.pathname)) return target.pathname + target.search
+    if (target.origin === location.origin && target.pathname === '/ticket') return '/ticket' + target.search
     if (target.origin === location.origin && target.pathname === '/sports') return '/sports' + target.search
     if (target.origin === location.origin && isManagementLocation(target)) return managementPath + target.search + target.hash
   } catch { /* Ignore an invalid return address. */ }

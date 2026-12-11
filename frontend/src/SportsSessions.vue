@@ -5,8 +5,9 @@ import { api, bookings, errorText, label, skills, sports, weekdays, type Profile
 const props = defineProps<{ mine: boolean }>()
 const requestedActivity = Number(new URLSearchParams(location.search).get('activity'))
 const blankFilters = () => ({ q: '', sport: '', skill: '', day: '', after: '', before: '', time_from: '', time_until: '', preferred: false })
-const filters = ref(blankFilters())
-const applied = ref(blankFilters())
+const initialFilters = { ...blankFilters(), q: new URLSearchParams(location.search).get('q') || '' }
+const filters = ref(initialFilters)
+const applied = ref({ ...initialFilters })
 const list = ref<Session[]>([])
 const selected = ref<Session>()
 const roster = ref<{ account_code: string; display_name: string | null }[] | null>(null)
@@ -267,13 +268,18 @@ watch(() => props.mine, () => {
       </dl>
       <p v-if="organizerMessage" role="status" class="mt-3 text-muted">{{ organizerMessage }}</p>
       <div v-if="organizer" class="mt-3 border border-rule p-3">
-        <p class="font-semibold">{{ organizer.display_name }}</p>
+        <div class="flex items-center gap-3"><img v-if="organizer.avatar_url" :src="organizer.avatar_url" alt="" class="h-10 w-10 rounded-full object-cover"><p class="font-semibold">{{ organizer.display_name }}</p></div>
         <ul v-if="organizer.preferences.length" class="mt-2 flex flex-wrap gap-3">
           <li v-for="item in organizer.preferences" :key="item.sport" class="capitalize">{{ label(item.sport) }} · {{ item.skill }}</li>
         </ul>
         <ul v-if="organizer.availability.length" class="mt-2">
           <li v-for="slot in organizer.availability" :key="slot.weekday + slot.start">{{ weekdays[slot.weekday] }} · {{ slot.start }}–{{ slot.end }} MYT</li>
         </ul>
+        <div v-if="organizer.contact_email || organizer.contact_phone" class="mt-3 border-t border-rule pt-3 text-sm">
+          <p class="font-semibold">Shared contact details</p>
+          <p v-if="organizer.contact_email" class="mt-1">Email: {{ organizer.contact_email }}</p>
+          <p v-if="organizer.contact_phone" class="mt-1">Phone: {{ organizer.contact_phone }}</p>
+        </div>
       </div>
       <div v-if="selected.rules" class="mt-4">
         <h3 class="font-semibold">Rules and requirements</h3>

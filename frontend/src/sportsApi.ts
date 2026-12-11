@@ -10,6 +10,10 @@ export type Profile = {
   display_name: string
   visibility: 'private' | 'members'
   share_availability: boolean
+  contact_email: string
+  contact_phone: string
+  share_contact: boolean
+  avatar_url: string | null
   preferences: { sport: Sport; skill: Skill }[]
   availability: { weekday: number; start: string; end: string }[]
 }
@@ -46,7 +50,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (response.status === 401) {
-    const next = location.pathname === '/sports' ? location.pathname + location.search : '/sports'
+    const next = ['/sports','/dashboard','/ticket','/notifications','/partners','/facilities','/calendar','/tournaments','/clubs','/messages','/connections','/history','/statistics','/achievements','/settings'].includes(location.pathname) ? location.pathname + location.search : '/dashboard'
     location.assign('/login?' + new URLSearchParams({ next }))
   }
   const data = await response.json()

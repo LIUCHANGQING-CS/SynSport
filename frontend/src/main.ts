@@ -6,6 +6,7 @@ import { isManagementLocation } from './workspaceSession'
 import './style.css'
 
 const locationUrl = new URL(location.href)
+const sportsRoutes = ['/sports', '/dashboard', '/ticket', '/notifications', '/partners', '/facilities', '/calendar', '/tournaments', '/clubs', '/messages', '/connections', '/history', '/statistics', '/achievements', '/settings']
 const entry = isManagementLocation(locationUrl) ? AdminApp
-  : locationUrl.pathname === '/sports' ? SportsApp : App
+  : sportsRoutes.includes(locationUrl.pathname) ? SportsApp : App
 createApp(entry).mount('#app')
