@@ -369,6 +369,31 @@ def router(db):
             connection.execute("INSERT INTO club_members(club,account) VALUES(?,?)", (club_id, user["id"]))
             return {"id": club_id}
 
+    @routes.put("/clubs/{club_id}")
+    def update_club(club_id: int, payload: Club, request: Request):
+        with db() as connection:
+            user = require_student(connection, request)
+            result = connection.execute("UPDATE clubs SET name=?,sport=?,description=? WHERE id=? AND owner=?",
+                                        (payload.name, payload.sport, payload.description, club_id, user["id"]))
+            if not result.rowcount:
+                raise HTTPException(404, "Club not found.")
+            return {"updated": True}
+
+    @routes.delete("/clubs/{club_id}")
+    def delete_club(club_id: int, request: Request):
+        with db() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            user = require_student(connection, request)
+            club = connection.execute("SELECT name FROM clubs WHERE id=? AND owner=?", (club_id, user["id"])).fetchone()
+            if not club:
+                raise HTTPException(404, "Club not found.")
+            members = connection.execute("SELECT account FROM club_members WHERE club=? AND account<>?", (club_id, user["id"])).fetchall()
+            connection.execute("DELETE FROM club_members WHERE club=?", (club_id,))
+            connection.execute("DELETE FROM clubs WHERE id=?", (club_id,))
+            for member in members:
+                alert(connection, member["account"], "club", f"{club['name']} was closed by its organiser.", "/clubs")
+            return {"deleted": True}
+
     @routes.post("/clubs/{club_id}/join")
     def join_club(club_id: int, request: Request):
         with db() as connection:

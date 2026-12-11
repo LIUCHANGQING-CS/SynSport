@@ -56,6 +56,12 @@ class CommunityTests(unittest.TestCase):
         self.assertEqual(self.sam.post(base + f"/clubs/{club_id}/join").status_code, 200)
         self.assertEqual(self.sam.delete(base + f"/clubs/{club_id}/join").status_code, 200)
         self.assertTrue(self.alex.get(base + "/clubs").json()["clubs"][0]["owned"])
+        self.assertEqual(self.sam.put(base + f"/clubs/{club_id}", json={"name": "Changed", "sport": "running"}).status_code, 404)
+        self.assertEqual(self.alex.put(base + f"/clubs/{club_id}", json={"name": "Running club", "sport": "running", "description": "Morning runs"}).status_code, 200)
+        self.assertEqual(self.alex.get(base + "/clubs").json()["clubs"][0]["name"], "Running club")
+        self.assertEqual(self.sam.delete(base + f"/clubs/{club_id}").status_code, 404)
+        self.assertEqual(self.alex.delete(base + f"/clubs/{club_id}").status_code, 200)
+        self.assertEqual(self.sam.get(base + "/clubs").json()["clubs"], [])
         payload = {"title": "Campus open", "sport": "badminton", "venue": "Court 1", "starts_at": "2030-01-01T10:00:00+08:00", "capacity": 2, "description": "Bring a racket"}
         event = self.alex.post(base + "/tournaments", json=payload)
         self.assertEqual(event.status_code, 201, event.text)

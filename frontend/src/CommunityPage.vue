@@ -6,24 +6,26 @@ type Page = 'notifications'|'partners'|'facilities'|'calendar'|'tournaments'|'cl
 const props = defineProps<{ page: Page }>()
 const titles: Record<Page,string> = { notifications:'Notifications', partners:'Find partners', facilities:'Facilities', calendar:'Sports calendar', tournaments:'Tournaments', clubs:'Sports clubs', messages:'Messages', connections:'Connections', history:'Activity history', statistics:'Statistics', achievements:'Achievements', settings:'Settings' }
 const loading = ref(true), busy = ref(false), error = ref(''), notice = ref('')
+const loadFailed = ref(false)
 // Responses cover independent community resources with different item shapes.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const data = ref<Record<string, any>>({})
 const sport = ref(''), search = ref(''), selected = ref(''), body = ref('')
 const club = ref({ name:'', sport:'badminton', description:'' })
+const editingClub = ref<number | null>(null)
 const tournament = ref({ title:'', sport:'badminton', venue:'', starts_at:'', capacity:16, description:'' })
 const settings = ref({ discoverable:true, allow_messages:true })
 const thread = ref<{person:{account_code:string;display_name:string|null};messages:{id:number;body:string;created:string;mine:boolean}[]} | null>(null)
 function date(value: string) { return new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kuala_Lumpur'}).format(new Date(value.endsWith('Z') || value.includes('+') ? value : value.replace(' ','T')+'Z')) }
 async function load() {
-  loading.value = true; error.value = ''
+  loading.value = true; error.value = ''; loadFailed.value = false
   try {
     const params = props.page === 'partners' ? '?' + new URLSearchParams({ ...(sport.value ? { sport:sport.value } : {}), ...(search.value ? { q:search.value } : {}) }) : ''
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     data.value = await api<Record<string,any>>('community/' + props.page + params)
     if (props.page === 'settings') settings.value = { discoverable:data.value.discoverable, allow_messages:data.value.allow_messages }
     if (props.page === 'messages') { const fromUrl = new URLSearchParams(location.search).get('with'); if (fromUrl) await openThread(fromUrl) }
-  } catch (cause) { error.value = errorText(cause) }
+  } catch (cause) { error.value = errorText(cause); loadFailed.value = true }
   finally { loading.value = false }
 }
 async function act(path:string, method='POST', payload?:unknown, success='Saved.') {
@@ -49,6 +51,17 @@ function createTournament() {
   const payload = {...tournament.value, starts_at:new Date(tournament.value.starts_at).toISOString()}
   void act('community/tournaments','POST',payload,'Tournament created.')
 }
+async function saveClub() {
+  const path = editingClub.value === null ? 'community/clubs' : `community/clubs/${editingClub.value}`
+  await act(path, editingClub.value === null ? 'POST' : 'PUT', club, editingClub.value === null ? 'Club created.' : 'Club updated.')
+  if (!error.value) { editingClub.value = null; club.value = { name:'', sport:'badminton', description:'' } }
+}
+function editClub(item:{id:number;name:string;sport:string;description:string}) {
+  editingClub.value = item.id
+  club.value = { name:item.name, sport:item.sport, description:item.description }
+  document.getElementById('club-form')?.scrollIntoView({behavior:'smooth',block:'start'})
+}
+function deleteClub(id:number) { if (window.confirm('Delete this club? Members will be notified.')) void act(`community/clubs/${id}`,'DELETE',undefined,'Club deleted.') }
 function cancelTournament(id:number) { if (window.confirm('Cancel this tournament? Participants will be notified.')) void act(`community/tournaments/${id}/cancel`,'POST',undefined,'Tournament cancelled.') }
 watch(() => props.page, () => { selected.value=''; thread.value=null; notice.value=''; void load() })
 onMounted(load)
@@ -60,7 +73,7 @@ onMounted(load)
     <p v-if="error" class="community-alert" role="alert">{{ error }} <button type="button" @click="load">Retry</button></p>
     <p v-if="notice" class="community-success" role="status">{{ notice }}</p>
     <p v-if="loading" role="status" class="community-empty">Loading…</p>
-    <template v-else>
+    <template v-else-if="!loadFailed">
       <template v-if="page === 'notifications'">
         <p v-if="!data.notifications?.length" class="community-empty">No notifications yet.</p>
         <ul v-else class="community-list"><li v-for="item in data.notifications" :key="item.id"><div><strong>{{ item.text }}</strong><small>{{ date(item.created) }}</small></div><a :href="item.href">Open</a><button v-if="!item.read_at" :disabled="busy" @click="act(`community/notifications/${item.id}/read`,'POST',undefined,'Marked as read.')">Mark read</button></li></ul>
@@ -87,7 +100,7 @@ onMounted(load)
       </template>
       <template v-else-if="page === 'statistics'"><p class="community-context">Counts from your actual session and participation records.</p><dl class="community-stats"><div v-for="item in [{key:'organized',title:'Organised sessions'},{key:'upcoming',title:'Upcoming organised'},{key:'sports',title:'Sports organised'},{key:'joined',title:'Sessions joined'},{key:'attended',title:'Completed sessions attended'}]" :key="item.key"><dt>{{ item.title }}</dt><dd>{{ data[item.key] ?? 0 }}</dd></div></dl></template>
       <template v-else-if="page === 'achievements'"><p class="community-context">Milestones are calculated from your actual profile and sessions.</p><ul class="community-list"><li v-for="item in data.achievements" :key="item.name"><div><strong>{{ item.name }}</strong><small>{{ item.description }}</small></div><span>{{ item.earned ? 'Earned' : 'Not yet earned' }}</span></li></ul></template>
-      <template v-else-if="page === 'clubs'"><form class="community-form" @submit.prevent="act('community/clubs','POST',club,'Club created.')"><h2>Create a sports club</h2><label>Club name<input v-model.trim="club.name" required minlength="2" maxlength="120"></label><label>Sport<select v-model="club.sport"><option v-for="s in sports" :key="s" :value="s">{{ label(s) }}</option></select></label><label>Description<textarea v-model.trim="club.description" maxlength="500"></textarea></label><button :disabled="busy">Create club</button></form><h2>Clubs</h2><p v-if="!data.clubs?.length" class="community-empty">No sports clubs have been created.</p><ul v-else class="community-list"><li v-for="item in data.clubs" :key="item.id"><div><strong>{{ item.name }}</strong><small>{{ label(item.sport) }} · {{ item.members }} members · Organised by {{ item.owner_code }}</small><p>{{ item.description }}</p></div><span v-if="item.owned">Your club</span><button v-else-if="item.joined" :disabled="busy" @click="act(`community/clubs/${item.id}/join`,'DELETE',undefined,'Left club.')">Leave</button><button v-else :disabled="busy" @click="act(`community/clubs/${item.id}/join`,'POST',undefined,'Joined club.')">Join</button></li></ul></template>
+      <template v-else-if="page === 'clubs'"><form id="club-form" class="community-form" @submit.prevent="saveClub"><h2>{{ editingClub === null ? 'Create a sports club' : 'Edit sports club' }}</h2><label>Club name<input v-model.trim="club.name" required minlength="2" maxlength="120"></label><label>Sport<select v-model="club.sport"><option v-for="s in sports" :key="s" :value="s">{{ label(s) }}</option></select></label><label>Description<textarea v-model.trim="club.description" maxlength="500"></textarea></label><button :disabled="busy">{{ editingClub === null ? 'Create club' : 'Save changes' }}</button><button v-if="editingClub !== null" type="button" @click="editingClub = null; club = { name:'', sport:'badminton', description:'' }">Cancel editing</button></form><h2>Clubs</h2><p v-if="!data.clubs?.length" class="community-empty">No sports clubs have been created.</p><ul v-else class="community-list"><li v-for="item in data.clubs" :key="item.id"><div><strong>{{ item.name }}</strong><small>{{ label(item.sport) }} · {{ item.members }} members · Organised by {{ item.owner_code }}</small><p>{{ item.description }}</p></div><template v-if="item.owned"><button type="button" @click="editClub(item)">Edit</button><button type="button" :disabled="busy" @click="deleteClub(item.id)">Delete</button></template><button v-else-if="item.joined" :disabled="busy" @click="act(`community/clubs/${item.id}/join`,'DELETE',undefined,'Left club.')">Leave</button><button v-else :disabled="busy" @click="act(`community/clubs/${item.id}/join`,'POST',undefined,'Joined club.')">Join</button></li></ul></template>
       <template v-else-if="page === 'tournaments'"><form class="community-form" @submit.prevent="createTournament"><h2>Organise a tournament</h2><label>Title<input v-model.trim="tournament.title" required minlength="2" maxlength="120"></label><label>Sport<select v-model="tournament.sport"><option v-for="s in sports" :key="s" :value="s">{{ label(s) }}</option></select></label><label>Venue<input v-model.trim="tournament.venue" required minlength="2" maxlength="120"></label><label>Date and time<input v-model="tournament.starts_at" type="datetime-local" required></label><label>Capacity<input v-model.number="tournament.capacity" type="number" min="2" max="200" required></label><label>Details<textarea v-model.trim="tournament.description" maxlength="1000"></textarea></label><button :disabled="busy">Create tournament</button></form><h2>Tournaments</h2><p v-if="!data.tournaments?.length" class="community-empty">No tournaments have been created.</p><ul v-else class="community-list"><li v-for="item in data.tournaments" :key="item.id"><div><strong>{{ item.title }}</strong><small>{{ label(item.sport) }} · {{ item.venue }} · {{ date(item.starts_at) }} · {{ item.entries }}/{{ item.capacity }} registered · {{ item.status }}</small><p>{{ item.description }}</p></div><button v-if="item.owned && item.status === 'open'" :disabled="busy" @click="cancelTournament(item.id)">Cancel</button><button v-else-if="item.joined && item.status === 'open'" :disabled="busy" @click="act(`community/tournaments/${item.id}/join`,'DELETE',undefined,'Registration cancelled.')">Leave</button><button v-else-if="item.status === 'open' && item.entries < item.capacity" :disabled="busy" @click="act(`community/tournaments/${item.id}/join`,'POST',undefined,'Registered.')">Register</button></li></ul></template>
       <template v-else-if="page === 'settings'"><form class="community-form" @submit.prevent="act('community/settings','PUT',settings,'Settings saved.')"><h2>Member visibility and messages</h2><label class="community-check"><input v-model="settings.discoverable" type="checkbox"> Show my member profile in partner search</label><label class="community-check"><input v-model="settings.allow_messages" type="checkbox"> Allow accepted connections to message me</label><p>Only profiles visible to members can appear in partner search. Profile visibility and contact sharing are managed in Sports profile.</p><button :disabled="busy">Save settings</button></form></template>
     </template>
