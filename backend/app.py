@@ -1,8 +1,10 @@
 """SynSport Sprint 1 API and SQLite database."""
 import os
+import re
 import sqlite3
 from contextlib import asynccontextmanager, closing, contextmanager
 from pathlib import Path
+from argon2.exceptions import VerificationError
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
@@ -11,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from . import auth_portal as portal
 from .routers import activity, auth, profile
-from .security import COOKIE, SCHEMA, authenticate, password_hash, session_digest, verify_login
+from .security import COOKIE, SCHEMA, authenticate, hasher, password_hash, session_digest, verify_login
 
 
 database = Path(os.getenv("SYNSPORT_DB", "data/synsport.sqlite3"))
@@ -32,6 +34,48 @@ def initialize_database():
         database.chmod(0o600)
         connection.execute("PRAGMA journal_mode=WAL")
         connection.executescript(SCHEMA + portal.AUTH_SCHEMA + auth.SCHEMA + profile.SCHEMA + activity.SCHEMA)
+        provision_admin(connection)
+
+
+def admin_settings():
+    username = os.getenv("SYNSPORT_ADMIN_USERNAME", "").strip().casefold()
+    password = os.getenv("SYNSPORT_ADMIN_PASSWORD", "")
+    email = os.getenv("SYNSPORT_ADMIN_EMAIL", "").strip().casefold()
+    if not (re.fullmatch(r"[a-z0-9._-]{3,64}", username) and len(password) >= 12 and auth.is_student(email)):
+        return None
+    return username, password, email
+
+
+def provision_admin(connection):
+    settings = admin_settings()
+    if not settings:
+        return
+    username, password, email = settings
+    connection.execute("BEGIN IMMEDIATE")
+    account = connection.execute("SELECT accounts.id,accounts.username,accounts.password_hash,accounts.role "
+                                 "FROM accounts JOIN verified_emails ON verified_emails.account=accounts.id "
+                                 "WHERE verified_emails.email=?", (email,)).fetchone()
+    taken = connection.execute("SELECT id FROM accounts WHERE username=?", (username,)).fetchone()
+    if account and taken and account["id"] != taken["id"]:
+        raise RuntimeError("Admin username belongs to a different account.")
+    if account:
+        account_id = account["id"]
+        try:
+            same_password = hasher.verify(account["password_hash"], password)
+        except (VerificationError, ValueError):
+            same_password = False
+        if not same_password or account["username"] != username or account["role"] != "admin":
+            connection.execute("UPDATE accounts SET username=?,password_hash=?,role='admin' WHERE id=?",
+                               (username, password_hash(password), account_id))
+            connection.execute("DELETE FROM sessions WHERE account=?", (account_id,))
+    elif taken:
+        raise RuntimeError("Admin username belongs to an account without the configured email.")
+    else:
+        account_id = connection.execute(
+            "INSERT INTO accounts(username,password_hash,role) VALUES(?,?,'admin')",
+            (username, password_hash(password)),
+        ).lastrowid
+        connection.execute("INSERT INTO verified_emails(account,email) VALUES(?,?)", (account_id, email))
 
 
 @asynccontextmanager
@@ -66,6 +110,11 @@ class Challenge(BaseModel):
 
 class Credentials(Challenge):
     email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class AdminCredentials(Challenge):
+    username: str = Field(min_length=3, max_length=64)
     password: str = Field(min_length=1, max_length=256)
 
 
@@ -151,7 +200,12 @@ def whoami(request: Request):
 def admin_overview(request: Request):
     with db() as connection:
         user = authenticate(connection, request)
-        if user["role"] != "admin":
+        settings = admin_settings()
+        owns_admin_email = settings and user["username"] == settings[0] and connection.execute(
+            "SELECT 1 FROM verified_emails WHERE account=? AND email=?",
+            (user["id"], settings[2]),
+        ).fetchone()
+        if not owns_admin_email:
             raise HTTPException(403, "Administrator access required.")
         return {
             "accounts": connection.execute("SELECT count(*) FROM verified_emails").fetchone()[0],
@@ -160,6 +214,30 @@ def admin_overview(request: Request):
             "published_sessions": connection.execute("SELECT count(*) FROM activities WHERE status='published'").fetchone()[0],
             "cancelled_sessions": connection.execute("SELECT count(*) FROM activities WHERE status='cancelled'").fetchone()[0],
         }
+
+
+@app.post("/api/admin2223/login")
+def admin_login(payload: AdminCredentials, request: Request, response: Response):
+    portal.verify_challenge(db, request, payload.challenge)
+    settings = admin_settings()
+    if not settings or payload.username.strip().casefold() != settings[0]:
+        raise HTTPException(401, "Invalid credentials.")
+    with db() as connection:
+        token, status = verify_login(connection, settings[0], payload.password,
+                                     request.cookies.get(COOKIE, ""))
+        if token:
+            user = connection.execute(
+                "SELECT accounts.id FROM accounts JOIN verified_emails ON verified_emails.account=accounts.id "
+                "WHERE accounts.username=? AND accounts.role='admin' AND verified_emails.email=?",
+                (settings[0], settings[2]),
+            ).fetchone()
+            if not user:
+                connection.execute("DELETE FROM sessions WHERE digest=?", (session_digest(token),))
+                token = None
+    if not token:
+        raise HTTPException(status if status == 429 else 401, "Sign-in limit reached." if status == 429 else "Invalid credentials.")
+    portal.set_session(response, token)
+    return {"signed_in": True}
 
 
 @app.post("/api/auth/logout")
