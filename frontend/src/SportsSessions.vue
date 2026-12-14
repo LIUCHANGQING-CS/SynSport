@@ -318,10 +318,13 @@ watch(() => props.mine, () => {
     </section>
 
     <p v-if="busy" role="status" class="mt-5 text-muted">Loading…</p>
-    <p v-else-if="!list.length && !error" class="panel mt-5">
+    <p v-else-if="!list.length && !error" role="status" class="panel mt-5">
       {{ mine ? 'You have no sports sessions yet.' : 'No upcoming sessions match these filters.' }}
     </p>
-    <ul v-if="list.length" class="mt-5 grid gap-3 lg:grid-cols-2">
+    <p v-if="list.length && !busy" role="status" class="sr-only">
+      {{ list.length }} {{ list.length === 1 ? 'session' : 'sessions' }} shown. {{ hasMore ? 'More sessions available.' : '' }}
+    </p>
+    <ul v-if="list.length" aria-label="Sports sessions" class="mt-5 grid gap-3 lg:grid-cols-2">
       <li v-for="session in list" :key="session.id" class="flex min-w-0 flex-col border border-[#c9d2ca] bg-[#f8f7f3] p-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div><p class="text-xs font-bold uppercase tracking-[.1em] text-[#306f66]">{{ label(session.sport) }} · {{ session.skill === 'all' ? 'All levels' : session.skill }}</p><h2 class="mt-2 text-xl font-bold tracking-tight">{{ session.title }}</h2></div>
@@ -334,7 +337,7 @@ watch(() => props.mine, () => {
           <div><dt class="text-[#52615a]">Organizer</dt><dd>{{ session.organizer_code }}</dd></div>
           <div><dt class="text-[#52615a]">Booking</dt><dd class="capitalize">{{ label(session.booking) }} · organiser reported</dd></div>
         </dl>
-        <button type="button" class="secondary mt-5 self-start" :disabled="busy" @click="open(session)">View details</button>
+        <button type="button" class="secondary mt-5 self-start" :disabled="busy" @click="open(session)">View details<span class="sr-only"> for {{ session.title }}, {{ campusDate.format(new Date(session.starts_at)) }} MYT</span></button>
       </li>
     </ul>
     <button v-if="hasMore" type="button" class="secondary mt-4" :disabled="busy" @click="run(() => load(true))">Load more</button>
