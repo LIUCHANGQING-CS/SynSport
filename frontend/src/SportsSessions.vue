@@ -71,12 +71,20 @@ async function load(next = false) {
   }
 }
 
+const rangeError = computed(() => {
+  const { after, before, time_from, time_until } = filters.value
+  if (after && before && after >= before) {
+    return 'Choose a “Starts before” date and time later than “Starts on or after”.'
+  }
+  if (time_from && time_until && time_from >= time_until) {
+    return 'End of time range must be after its start.'
+  }
+  return ''
+})
+
 function apply(reset = false) {
   if (reset) filters.value = blankFilters()
-  if (filters.value.time_from && filters.value.time_until && filters.value.time_from >= filters.value.time_until) {
-    error.value = 'End of time range must be after its start.'
-    return
-  }
+  if (rangeError.value) return
   error.value = ''
   applied.value = { ...filters.value }
   selected.value = undefined
@@ -218,8 +226,9 @@ watch(() => props.mine, () => {
       <label class="mt-4 flex items-center gap-2">
         <input v-model="filters.preferred" type="checkbox"> Only my preferred sports
       </label>
+      <p v-if="rangeError" role="alert" class="mt-3 text-sm font-medium text-red-700">{{ rangeError }}</p>
       <div class="mt-4 flex flex-wrap gap-2">
-        <button class="primary" :disabled="busy">Apply filters</button>
+        <button class="primary" :disabled="busy || !!rangeError">Apply filters</button>
         <button class="secondary" type="button" :disabled="busy" @click="apply(true)">Reset</button>
       </div>
     </form>
