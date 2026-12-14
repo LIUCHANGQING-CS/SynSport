@@ -79,7 +79,7 @@ Team members retain their technical responsibilities across all subsystems. Cros
 |---|---|---|---|---|
 | Liu Changqing | A24CS4084 | LIUCHANGQING-CS | Felix Liew / Felix-Liew / LiuChangqing / Liu Changqing | Changqing.se@gmail.com |
 | Liu Changlin | A24CS4055 | Pending | Pending | Pending |
-| Li Weiheng | A24CS4050 | Pending | Pending | Pending |
+| Li Weiheng | A24CS4050 | bandaodeni | bandaodeni | bandaodeni@gmail.com|
 | Huang Xinyi | A24CS4051 | Pending | Pending | Pending |
 
 ### Contributor Identity Notice
