@@ -3,8 +3,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Award, BarChart3, Bell, CalendarDays, ChevronDown, ChevronRight, CircleHelp, Command, Compass, FolderOpen, History, Home, LogOut, MapPin, Menu, MessageSquare, PanelLeftClose, PanelLeftOpen, Search, Settings, ShieldCheck, Trophy, UserRound, Users, X } from 'lucide-vue-next'
 import SportsProfile from './SportsProfile.vue'
 import SportsSessions from './SportsSessions.vue'
-import TicketCenter from './TicketCenter.vue'
-import CommunityPage from './CommunityPage.vue'
+import TicketCenter from '../support/TicketCenter.vue'
+import CommunityPage from '../community/CommunityPage.vue'
 import { api, errorText, label, type Session } from './sportsApi'
 
 const tabs = { dashboard: 'Overview', discover: 'Discover sessions', manage: 'My sessions', profile: 'Sports profile', ticket: 'Ticket centre', notifications:'Notifications', partners:'Find partners', facilities:'Facilities', calendar:'Sports calendar', tournaments:'Tournaments', clubs:'Sports clubs', messages:'Messages', connections:'Connections', history:'Activity history', statistics:'Statistics', achievements:'Achievements', settings:'Settings' }
