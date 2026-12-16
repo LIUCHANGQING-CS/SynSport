@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import QRCode from 'qrcode'
-import { instrumentLink, type InstrumentType } from './workspace'
+import { instrumentLink, type InstrumentType } from '../workspace/workspace'
 
 const props = defineProps<{ slug: string; type?: InstrumentType }>()
 const url = computed(() => new URL(instrumentLink(props.slug, props.type), location.origin).href)
