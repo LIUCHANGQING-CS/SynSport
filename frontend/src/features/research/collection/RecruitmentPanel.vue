@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { workspaceFetch } from './workspaceSession'
+import { workspaceFetch } from '../workspace/workspaceSession'
 import { ref } from 'vue'
 
 const props = defineProps<{ slug: string }>()

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Experience } from './experience'
+import type { Experience } from '../instruments/experience'
 
 const props = defineProps<{ config: Experience; step: number; total: number; label: string }>()
 const completed = computed(() => Math.max(0, props.step - 1))

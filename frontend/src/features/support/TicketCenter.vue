@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ArrowLeft, FileText, MessageSquare, Paperclip, Plus, Send } from 'lucide-vue-next'
-import { api, errorText } from './sportsApi'
+import { api, errorText } from '../sports/sportsApi'
 
 const props = defineProps<{ admin: boolean }>()
 type Attachment = { id: number; name: string; mime: string; size: number }

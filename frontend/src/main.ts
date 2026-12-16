@@ -1,8 +1,8 @@
 import { createApp } from 'vue'
 import App from './App.vue'
-import SportsApp from './SportsApp.vue'
-import AdminApp from './AdminApp.vue'
-import { isManagementLocation } from './workspaceSession'
+import SportsApp from './features/sports/SportsApp.vue'
+import AdminApp from './features/admin/AdminApp.vue'
+import { isManagementLocation } from './features/research/workspace/workspaceSession'
 import './style.css'
 
 const locationUrl = new URL(location.href)

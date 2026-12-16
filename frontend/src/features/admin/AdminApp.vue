@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import SiteHeader from './SiteHeader.vue'
-import SiteFooter from './SiteFooter.vue'
-import TurnstileCheck from './TurnstileCheck.vue'
+import SiteHeader from '../../shared/layout/SiteHeader.vue'
+import SiteFooter from '../../shared/layout/SiteFooter.vue'
+import TurnstileCheck from '../account/TurnstileCheck.vue'
 
 type Overview = {
   accounts: number

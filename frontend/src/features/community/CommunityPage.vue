@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { api, errorText, sports, label } from './sportsApi'
+import { api, errorText, sports, label } from '../sports/sportsApi'
 
 type Page = 'notifications'|'partners'|'facilities'|'calendar'|'tournaments'|'clubs'|'messages'|'connections'|'history'|'statistics'|'achievements'|'settings'
 const props = defineProps<{ page: Page }>()
