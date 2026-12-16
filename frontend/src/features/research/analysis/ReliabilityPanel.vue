@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { workspaceFetch } from './workspaceSession'
+import { workspaceFetch } from '../workspace/workspaceSession'
 import { computed, ref } from 'vue'
-import type { Question } from './instrument'
+import type { Question } from '../instruments/instrument'
 
 const props = defineProps<{ slug: string; questions: Question[]; source?: string | null }>()
 const items = computed(() => props.questions.map((q, index) => ({ index, q })).filter(({ q }) => q.kind === 'likert' && q.scale === 'ordinal'))
