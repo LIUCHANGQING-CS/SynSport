@@ -7,7 +7,7 @@ from pathlib import Path
 from argon2.exceptions import VerificationError
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -34,6 +34,8 @@ def initialize_database():
         database.chmod(0o600)
         connection.execute("PRAGMA journal_mode=WAL")
         connection.executescript(SCHEMA + portal.AUTH_SCHEMA + auth.SCHEMA + profile.SCHEMA + activity.SCHEMA + tickets.SCHEMA + community.SCHEMA)
+        auth.migrate_signup_links(connection)
+        connection.commit()
         provision_admin(connection)
 
 
@@ -89,7 +91,16 @@ app = FastAPI(title="SynSport", lifespan=lifespan)
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    except sqlite3.OperationalError as exc:
+        code = getattr(exc, "sqlite_errorcode", 0)
+        if code & 0xff not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) or not request.url.path.startswith("/api/"):
+            raise
+        response = JSONResponse(
+            {"detail": "The database is busy. Please try again shortly."},
+            status_code=503, headers={"Retry-After": "2"},
+        )
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"

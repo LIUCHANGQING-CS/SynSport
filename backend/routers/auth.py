@@ -15,11 +15,26 @@ TOKEN_SECONDS = 1800
 SEND_INTERVAL_SECONDS = 30
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS signup_links (
-    email TEXT PRIMARY KEY,
-    digest TEXT NOT NULL UNIQUE,
+    email TEXT NOT NULL,
+    digest TEXT NOT NULL PRIMARY KEY,
     expires INTEGER NOT NULL
 );
 """
+
+
+def migrate_signup_links(connection):
+    # The earlier schema kept only one link per address. Carry pending links
+    # forward in the same transaction as the schema change.
+    connection.execute("BEGIN IMMEDIATE")
+    columns = connection.execute("PRAGMA table_info(signup_links)").fetchall()
+    if any(column["name"] == "email" and column["pk"] for column in columns):
+        connection.execute("ALTER TABLE signup_links RENAME TO signup_links_legacy")
+        connection.execute(SCHEMA)
+        connection.execute("""INSERT INTO signup_links(email,digest,expires)
+                              SELECT email,digest,expires FROM signup_links_legacy""")
+        connection.execute("DROP TABLE signup_links_legacy")
+    connection.execute("CREATE INDEX IF NOT EXISTS signup_links_email_expiry ON signup_links(email,expires)")
+    connection.execute("CREATE INDEX IF NOT EXISTS signup_links_expiry ON signup_links(expires)")
 
 
 def is_student(email):
@@ -70,26 +85,28 @@ def router(db):
     routes = APIRouter(prefix="/api/auth/register", tags=["Student registration"])
 
     def deliver_link(email):
-        now = int(time.time())
         token = secrets.token_urlsafe(32)
+        digest = session_digest(token)
         with db() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            connection.execute("DELETE FROM signup_links WHERE expires<=?", (now,))
             if registered(connection, email):
-                return
-            previous = connection.execute("SELECT expires FROM signup_links WHERE email=?", (email,)).fetchone()
+                raise HTTPException(409, "An account with this email already exists. Sign in instead.")
+            now = int(time.time())
+            connection.execute("DELETE FROM signup_links WHERE expires<=?", (now,))
+            previous = connection.execute("""SELECT expires FROM signup_links
+                WHERE email=? ORDER BY expires DESC LIMIT 1""", (email,)).fetchone()
             if previous:
                 retry_after = previous["expires"] - (now + TOKEN_SECONDS - SEND_INTERVAL_SECONDS)
                 if retry_after > 0:
-                    raise HTTPException(429, "Wait 30 seconds before requesting another verification link.",
+                    raise HTTPException(429, f"Wait {retry_after} seconds before requesting another verification link.",
                                         headers={"Retry-After": str(retry_after)})
-            connection.execute("INSERT OR REPLACE INTO signup_links VALUES(?,?,?)",
-                               (email, session_digest(token), now + TOKEN_SECONDS))
+            connection.execute("INSERT INTO signup_links(email,digest,expires) VALUES(?,?,?)",
+                               (email, digest, now + TOKEN_SECONDS))
         try:
             portal.send_registration(email, token)
         except portal.MailDeliveryError:
             with db() as connection:
-                connection.execute("DELETE FROM signup_links WHERE email=? AND digest=?", (email, session_digest(token)))
+                connection.execute("DELETE FROM signup_links WHERE digest=?", (digest,))
             raise HTTPException(503, "Email delivery is unavailable. Please try again later.") from None
 
     @routes.post("/link", status_code=202)
@@ -97,9 +114,6 @@ def router(db):
         if not portal.provider_config()["registration"]:
             raise HTTPException(503, "Email registration is not configured. Contact support.")
         portal.verify_challenge(db, request, payload.challenge)
-        with db() as connection:
-            if registered(connection, payload.email):
-                raise HTTPException(409, "An account with this email already exists. Sign in instead.")
         deliver_link(payload.email)
         return {"accepted": True}
 
@@ -118,13 +132,14 @@ def router(db):
         hashed = password_hash(payload.password)
         with db() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            row = connection.execute("DELETE FROM signup_links WHERE digest=? AND expires>? RETURNING email",
+            row = connection.execute("SELECT email FROM signup_links WHERE digest=? AND expires>?",
                                      (digest, int(time.time()))).fetchone()
             if not row or not is_student(row["email"]) or registered(connection, row["email"]):
                 raise HTTPException(422, error)
             account = connection.execute("INSERT INTO accounts(username,password_hash,role) VALUES(?,?,'researcher')",
                                          ("email-" + secrets.token_hex(12), hashed)).lastrowid
             connection.execute("INSERT INTO verified_emails VALUES(?,?)", (account, row["email"]))
+            connection.execute("DELETE FROM signup_links WHERE email=?", (row["email"],))
             audit(connection, account, "account_registered")
             code = connection.execute("SELECT code FROM account_numbers WHERE account_id=?", (account,)).fetchone()[0]
             return {"registered": True, "account_id": code}
