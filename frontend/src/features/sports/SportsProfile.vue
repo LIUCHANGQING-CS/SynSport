@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import AvatarCropper from './AvatarCropper.vue'
+import AvatarCropper from '../account/AvatarCropper.vue'
 import { api, errorText, label, skills, sports, weekdays, type Profile, type Sport } from './sportsApi'
 
 const blankProfile = (): Profile => ({ display_name: '', visibility: 'private', share_availability: false,
