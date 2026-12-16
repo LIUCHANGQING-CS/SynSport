@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { participationPolicy, type Experience, type ParticipationMode } from './experience'
+import { participationPolicy, type Experience, type ParticipationMode } from '../instruments/experience'
 
 const experience = defineModel<Experience>({ required: true })
 const policy = computed(() => participationPolicy(experience.value))
