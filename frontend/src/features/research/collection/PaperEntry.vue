@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import ParticipationFields from './ParticipationFields.vue'
-import { identityPayload, type ParticipationPolicy } from './experience'
-import InstrumentAnswer from './InstrumentAnswer.vue'
-import { applicable, type Question, type ResponseValue } from './instrument'
+import { identityPayload, type ParticipationPolicy } from '../instruments/experience'
+import InstrumentAnswer from '../instruments/InstrumentAnswer.vue'
+import { applicable, type Question, type ResponseValue } from '../instruments/instrument'
 
 export type PaperRecord = { reference: string; consent: true; answers: ResponseValue[]; identity?: { fields: Record<string, string> } }
 const props = defineProps<{ questions: Question[]; busy: boolean; instrument: string; saved: number; participation?: ParticipationPolicy }>()
