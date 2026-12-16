@@ -11,9 +11,9 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth_portal as portal
+from backend.accounts import auth_portal as portal
 from .routers import activity, auth, community, profile, tickets
-from .security import COOKIE, SCHEMA, authenticate, hasher, password_hash, session_digest, verify_login
+from backend.accounts.security import COOKIE, SCHEMA, authenticate, hasher, password_hash, session_digest, verify_login
 
 
 database = Path(os.getenv("SYNSPORT_DB", "data/synsport.sqlite3"))

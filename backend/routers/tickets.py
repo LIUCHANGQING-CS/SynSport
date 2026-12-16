@@ -9,8 +9,8 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from PIL import Image, UnidentifiedImageError
 
-from .. import auth_portal
-from ..security import authenticate
+from backend.accounts import auth_portal
+from backend.accounts.security import authenticate
 from .community import alert
 
 MAX_ATTACHMENT = 5 * 1024 * 1024

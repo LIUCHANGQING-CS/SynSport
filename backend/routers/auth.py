@@ -7,8 +7,8 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
-from .. import auth_portal as portal
-from ..security import audit, authenticate, password_hash, session_digest
+from backend.accounts import auth_portal as portal
+from backend.accounts.security import audit, authenticate, password_hash, session_digest
 
 STUDENT_DOMAIN = "graduate.utm.my"
 TOKEN_SECONDS = 1800
