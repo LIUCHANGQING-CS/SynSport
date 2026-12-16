@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import TurnstileCheck from './TurnstileCheck.vue'
-import SiteHeader from './SiteHeader.vue'
-import SiteFooter from './SiteFooter.vue'
-import { workspaceReturn } from './workspaceSession'
+import SiteHeader from '../../shared/layout/SiteHeader.vue'
+import SiteFooter from '../../shared/layout/SiteFooter.vue'
+import { workspaceReturn } from '../research/workspace/workspaceSession'
 
 type Mode = 'login' | 'register' | 'request' | 'reset'
 type Config = { site_key: string; reset: boolean; registration: boolean }
