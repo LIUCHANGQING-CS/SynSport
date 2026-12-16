@@ -118,7 +118,21 @@ function openSession(session: Session) {
   location.assign('/sports?view=discover&activity=' + encodeURIComponent(session.id))
 }
 
+let searchTrigger: HTMLElement | null = null
+
+async function dismissPalette() {
+  paletteOpen.value = false
+  await nextTick()
+  searchTrigger?.focus()
+  searchTrigger = null
+}
+
 async function openPalette() {
+  if (paletteOpen.value) {
+    paletteInput.value?.focus()
+    return
+  }
+  searchTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
   paletteSearch.value = ''
   paletteOpen.value = true
   await nextTick()
@@ -126,11 +140,13 @@ async function openPalette() {
 }
 
 function onShortcut(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
     void openPalette()
   } else if (event.key === 'Escape' && paletteOpen.value) {
-    paletteOpen.value = false
+    event.preventDefault()
+    void dismissPalette()
   } else if (event.key === 'Escape' && accountOpen.value) {
     accountOpen.value = false
   } else if (event.key === 'Tab' && paletteOpen.value) {
@@ -254,9 +270,9 @@ async function signOut() {
         </template>
       </main>
     </div>
-    <div v-if="paletteOpen" class="console-palette-backdrop" @click.self="paletteOpen = false">
+    <div v-if="paletteOpen" class="console-palette-backdrop" @click.self="dismissPalette">
       <section class="console-palette" role="dialog" aria-modal="true" aria-label="Search workspace">
-        <div class="console-palette-input"><Search :size="20" aria-hidden="true" /><input ref="paletteInput" v-model="paletteSearch" type="search" placeholder="Search sections or sessions" aria-label="Search sections or sessions" maxlength="120"><button type="button" aria-label="Close search" @click="paletteOpen = false"><X :size="19" aria-hidden="true" /></button></div>
+        <div class="console-palette-input"><Search :size="20" aria-hidden="true" /><input ref="paletteInput" v-model="paletteSearch" type="search" placeholder="Search sections or sessions" aria-label="Search sections or sessions" maxlength="120"><button type="button" aria-label="Close search" @click="dismissPalette"><X :size="19" aria-hidden="true" /></button></div>
         <div class="console-palette-results"><p>Sections</p><button v-for="item in visibleCommands" :key="item.id" type="button" @click="switchView(item.id)"><component :is="item.icon" :size="18" aria-hidden="true" />{{ item.label }}</button>
           <p>Upcoming sessions</p><button v-for="session in visibleSessions" :key="session.id" type="button" @click="openSession(session)"><CalendarDays :size="18" aria-hidden="true" />{{ session.title }} <small>{{ label(session.sport) }}</small></button>
           <p v-if="paletteLoading" role="status" class="console-empty">Searching sessions…</p>
