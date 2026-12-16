@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useId } from 'vue'
-import type { Question } from './instrument'
+import type { Question } from '../instruments/instrument'
 
 const answerGroup = useId()
 const question = defineModel<Question>({ required: true })
