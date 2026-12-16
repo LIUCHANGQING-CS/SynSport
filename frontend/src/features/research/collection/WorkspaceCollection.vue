@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { workspaceFetch } from './workspaceSession'
+import { workspaceFetch } from '../workspace/workspaceSession'
 import { computed, ref, watch } from 'vue'
-import type { ParticipationPolicy } from './experience'
+import type { ParticipationPolicy } from '../instruments/experience'
 import PaperEntry, { type PaperRecord } from './PaperEntry.vue'
-import { present, type Question, type ResponseValue } from './instrument'
-import { statusLabel, type InstrumentSummary, type InstrumentType, type QuizScore } from './workspace'
+import { present, type Question, type ResponseValue } from '../instruments/instrument'
+import { statusLabel, type InstrumentSummary, type InstrumentType, type QuizScore } from '../workspace/workspace'
 
 type RecordSummary = { participant_id: string | null; anonymous_label?: string | null; created: string; disposition: string; reason: string | null; answers: ResponseValue[]; source?: string | null; paper_reference?: string | null; has_identity?: boolean; timed_out?: number[]; score?: QuizScore }
 const props = defineProps<{
