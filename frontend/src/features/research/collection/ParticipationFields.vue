@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ParticipationPolicy } from './experience'
+import type { ParticipationPolicy } from '../instruments/experience'
 
 const props = defineProps<{ policy: ParticipationPolicy; paper?: boolean }>()
 const identified = defineModel<boolean>('identified', { required: true })
