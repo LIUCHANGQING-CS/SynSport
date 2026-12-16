@@ -27,6 +27,20 @@ function draw() {
   context.fillRect(0, 0, 256, 256)
   context.drawImage(bitmap, (256 - width) / 2 + offset.value.x, (256 - height) / 2 + offset.value.y, width, height)
 }
+function reposition(event: KeyboardEvent) {
+  if (!ready.value || event.altKey || event.ctrlKey || event.metaKey) return
+  const step = event.shiftKey ? 10 : 1
+  switch (event.key) {
+    case 'ArrowLeft': offset.value.x -= step; break
+    case 'ArrowRight': offset.value.x += step; break
+    case 'ArrowUp': offset.value.y -= step; break
+    case 'ArrowDown': offset.value.y += step; break
+    default: return
+  }
+  event.preventDefault()
+  draw()
+}
+
 function start(event: PointerEvent) {
   if (!ready.value) return
   pointer = { x: event.clientX, y: event.clientY }
@@ -62,9 +76,10 @@ onUnmounted(() => bitmap?.close())
 
 <template>
   <dialog ref="dialog" class="avatar-crop-dialog" aria-labelledby="crop-title" @cancel.prevent="emit('cancel')">
-    <div class="avatar-crop-content"><h2 id="crop-title">Crop profile photo</h2><p>Drag to position the image. The saved avatar will be square.</p>
+    <div class="avatar-crop-content"><h2 id="crop-title">Crop profile photo</h2><p id="crop-help">Drag or use the arrow keys to move the image. Hold Shift for larger steps. The saved avatar will be square.</p>
       <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
-      <canvas ref="canvas" width="256" height="256" aria-label="Avatar crop preview" @pointerdown="start" @pointermove="move" @pointerup="stop" @pointercancel="stop"></canvas>
+      <canvas ref="canvas" width="256" height="256" aria-label="Avatar crop preview"
+        aria-describedby="crop-help" :tabindex="ready ? 0 : -1" @keydown="reposition" @pointerdown="start" @pointermove="move" @pointerup="stop" @pointercancel="stop"></canvas>
       <label>Zoom<input v-model.number="zoom" type="range" min="1" max="3" step="0.05" :disabled="!ready"></label>
       <div class="avatar-crop-actions"><button type="button" class="secondary" @click="emit('cancel')">Cancel</button><button type="button" class="primary" :disabled="!ready" @click="confirm">Use photo</button></div>
     </div>
