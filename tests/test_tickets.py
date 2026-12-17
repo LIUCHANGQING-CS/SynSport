@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from backend import app as application
-from backend.security import COOKIE, issue_session
+from backend.accounts.security import COOKIE, issue_session
 
 ORIGIN = "https://sports.test"
 HEADERS = {"Origin": ORIGIN, "X-SynSport-Request": "1"}
