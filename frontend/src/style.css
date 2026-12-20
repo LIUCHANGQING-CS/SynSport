@@ -829,3 +829,17 @@ body { background: #f2f1ed; }
 .avatar-crop-content label { display: grid; gap: .4rem; font-size: .82rem; font-weight: 650; }.avatar-crop-content input { width: 100%; accent-color: #147a6c; }
 .avatar-crop-actions { display: flex; justify-content: flex-end; gap: .6rem; border-top: 1px solid #c9d2ca; padding-top: 1rem; }
 @media (max-width: 480px) { .profile-photo-row { align-items: flex-start; }.profile-photo-preview { width: 4rem; height: 4rem; } }
+/* Compact, collapsible sports workspace navigation. */
+.console-nav-group { margin: .35rem 0; }
+.console-group-toggle { font-weight: 700; }
+.console-nav-parent svg:last-child { margin-left: auto; }
+.console-nav-children { padding-left: .55rem; }
+.console-notification-button { position: relative; display: inline-flex; min-width: 2.25rem; min-height: 2.25rem; align-items: center; justify-content: center; border: 1px solid var(--console-line); color: var(--console-text); }
+.console-notification-button:hover { background: var(--console-hover); }
+.console-unread-badge { position: absolute; top: -.4rem; right: -.5rem; min-width: 1.1rem; padding: 0 .2rem; border-radius: 1rem; background: #12695d; color: white; font-size: .65rem; line-height: 1.1rem; text-align: center; }
+.console-mobile-backdrop { display: none; }
+@media (max-width: 700px) {
+  .console-sidebar:not(.console-sidebar-collapsed) { position: fixed; z-index: 51; top: 0; bottom: 0; left: 0; width: min(18rem, 85vw); height: 100dvh; border-right: 1px solid var(--console-line); box-shadow: 0 0 1.5rem rgb(0 0 0 / 16%); }
+  .console-mobile-backdrop { position: fixed; z-index: 50; inset: 0; display: block; background: rgb(0 0 0 / 35%); }
+}
+.direct-unread { display: inline-block; margin-top: .25rem; color: #12695d; font-size: .75rem; font-weight: 700; }

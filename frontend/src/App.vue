@@ -98,7 +98,7 @@ const studiesPage = publicPath === '/studies'
 const studyId = publicPath.match(/^\/studies\/(\d+)$/)?.[1]
 const aboutPage = publicPath === '/about'
 const sportsInfoPage = (['how-it-works', 'community', 'contact'] as const).find(page => publicPath === '/' + page)
-const infoPage = (['help', 'guidelines', 'privacy', 'terms'] as const).find(page => publicPath === '/' + page)
+const infoPage = (['privacy', 'terms'] as const).find(page => publicPath === '/' + page)
 const withdrawalPage = publicPath === '/withdraw'
 
 const surveys = ref<Survey[]>([])
@@ -1406,11 +1406,11 @@ watch(() => {
   else if (studyId || studiesPage) title = publicStudy.value?.title ?? 'Research studies'
   else if (aboutPage) title = 'About us'
   else if (sportsInfoPage) title = ({ 'how-it-works': 'How it works', community: 'Community', contact: 'Contact us' } as const)[sportsInfoPage]
-  else if (infoPage) title = ({ help: 'Help centre', guidelines: 'Community guidelines', privacy: 'Privacy policy', terms: 'Terms of service' } as const)[infoPage]
+  else if (infoPage) title = ({ privacy: 'Privacy policy', terms: 'Terms of service' } as const)[infoPage]
   else if (workflowPage) title = 'Workflow'
   else if (withdrawalPage) title = 'Withdraw a response'
   return title
-}, title => { if (title) document.title = title === 'Find your people. Play your game.' ? 'SynSport — Find your people. Play your game.' : 'SynSport — ' + title }, { immediate: true })
+}, title => { if (title) document.title = title === 'Find your people. Play your game.' ? 'SynSport | Find your people. Play your game.' : 'SynSport | ' + title }, { immediate: true })
 
 onUnmounted(() => {
   if (!admin) {
