@@ -11,6 +11,8 @@ const applied = ref({ ...initialFilters })
 const list = ref<Session[]>([])
 const selected = ref<Session>()
 const roster = ref<{ account_code: string; display_name: string | null }[] | null>(null)
+const waitlist = ref<{ account_code: string; display_name: string | null }[] | null>(null)
+const rsvp = ref<{ status: 'none' | 'confirmed' | 'waitlisted'; position: number | null }>()
 const organizer = ref<Profile | null>(null)
 const organizerMessage = ref('')
 const editing = ref<number | 'new'>()
@@ -30,6 +32,7 @@ const blank = (): Pick<Session, 'title' | 'sport' | 'skill' | 'starts_at' | 'end
 })
 const draft = ref(blank())
 const title = computed(() => props.mine ? 'My sessions' : 'Discover sessions')
+const currentTime = ref(Date.now())
 const campusDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kuala_Lumpur' })
 
 function asMalaysiaInput(value: string) {
@@ -66,25 +69,18 @@ async function load(next = false) {
   hasMore.value = result.has_more
   if (!next && !props.mine && Number.isSafeInteger(requestedActivity) && requestedActivity > 0) {
     selected.value = await api<Session>('sports/activities/' + requestedActivity)
+    rsvp.value = selected.value.owned ? undefined : await api<NonNullable<typeof rsvp.value>>('sports/activities/' + requestedActivity + '/rsvp')
     await nextTick()
     detailHeading.value?.focus()
   }
 }
 
-const rangeError = computed(() => {
-  const { after, before, time_from, time_until } = filters.value
-  if (after && before && after >= before) {
-    return 'Choose a “Starts before” date and time later than “Starts on or after”.'
-  }
-  if (time_from && time_until && time_from >= time_until) {
-    return 'End of time range must be after its start.'
-  }
-  return ''
-})
-
 function apply(reset = false) {
   if (reset) filters.value = blankFilters()
-  if (rangeError.value) return
+  if (filters.value.time_from && filters.value.time_until && filters.value.time_from >= filters.value.time_until) {
+    error.value = 'End of time range must be after its start.'
+    return
+  }
   error.value = ''
   applied.value = { ...filters.value }
   selected.value = undefined
@@ -96,9 +92,12 @@ function apply(reset = false) {
 function open(session: Session) {
   void run(async () => {
     selected.value = await api<Session>('sports/activities/' + session.id)
+    currentTime.value = Date.now()
     organizer.value = null
     organizerMessage.value = ''
     roster.value = null
+    waitlist.value = null
+    rsvp.value = selected.value.owned ? undefined : await api<NonNullable<typeof rsvp.value>>('sports/activities/' + session.id + '/rsvp')
     editing.value = undefined
     await nextTick()
     detailHeading.value?.focus()
@@ -175,6 +174,19 @@ function loadRoster(id: number) {
   void run(async () => {
     roster.value = (await api<{ participants: NonNullable<typeof roster.value> }>(
       'sports/activities/' + id + '/participants')).participants
+    waitlist.value = (await api<{ waitlist: NonNullable<typeof waitlist.value> }>(
+      'sports/activities/' + id + '/waitlist')).waitlist
+  })
+}
+
+function changeRsvp(join: boolean) {
+  if (!selected.value) return
+  const id = selected.value.id
+  void run(async () => {
+    rsvp.value = await api<NonNullable<typeof rsvp.value>>('sports/activities/' + id + '/rsvp', join ? 'POST' : 'DELETE')
+    selected.value = await api<Session>('sports/activities/' + id)
+    await load()
+    message.value = join ? (rsvp.value.status === 'confirmed' ? 'You are confirmed for this session.' : 'You joined the waitlist.') : 'You left this session.'
   })
 }
 
@@ -226,9 +238,8 @@ watch(() => props.mine, () => {
       <label class="mt-4 flex items-center gap-2">
         <input v-model="filters.preferred" type="checkbox"> Only my preferred sports
       </label>
-      <p v-if="rangeError" role="alert" class="mt-3 text-sm font-medium text-red-700">{{ rangeError }}</p>
       <div class="mt-4 flex flex-wrap gap-2">
-        <button class="primary" :disabled="busy || !!rangeError">Apply filters</button>
+        <button class="primary" :disabled="busy">Apply filters</button>
         <button class="secondary" type="button" :disabled="busy" @click="apply(true)">Reset</button>
       </div>
     </form>
@@ -272,7 +283,7 @@ watch(() => props.mine, () => {
         <div><dt class="font-semibold">Ends (MYT)</dt><dd>{{ campusDate.format(new Date(selected.ends_at)) }}</dd></div>
         <div><dt class="font-semibold">Venue</dt><dd>{{ selected.venue }} · {{ selected.location }}</dd></div>
         <div><dt class="font-semibold">Booking (organizer-reported)</dt><dd class="capitalize">{{ label(selected.booking) }}</dd></div>
-        <div><dt class="font-semibold">Capacity</dt><dd>{{ selected.participant_count }} / {{ selected.capacity }} confirmed · {{ selected.places }} open</dd></div>
+        <div><dt class="font-semibold">Capacity</dt><dd>{{ selected.participant_count }} / {{ selected.capacity }} confirmed · {{ selected.places }} open (excluding organiser)</dd></div>
         <div><dt class="font-semibold">Organizer</dt><dd><span>{{ selected.organizer_code }}</span> · <button type="button" class="text-link" :disabled="busy" @click="loadOrganizer(selected.organizer_code)">View organizer profile</button></dd></div>
       </dl>
       <p v-if="organizerMessage" role="status" class="mt-3 text-muted">{{ organizerMessage }}</p>
@@ -294,6 +305,15 @@ watch(() => props.mine, () => {
         <h3 class="font-semibold">Rules and requirements</h3>
         <p class="whitespace-pre-wrap">{{ selected.rules }}</p>
       </div>
+      <div v-if="selected.match?.reasons.length" class="mt-4 text-sm text-[#306f66]">Recommended: {{ selected.match.reasons.join(' · ') }}</div>
+      <div v-if="!selected.owned && selected.status === 'published' && rsvp" class="mt-5">
+        <p v-if="Date.parse(selected.starts_at) <= currentTime" role="status">RSVP changes are closed for this session.</p>
+        <p v-if="rsvp.status === 'confirmed'" role="status">Your RSVP is confirmed.</p>
+        <p v-else-if="rsvp.status === 'waitlisted'" role="status">You are #{{ rsvp.position }} on the waitlist.</p>
+        <button v-if="rsvp.status === 'none' && Date.parse(selected.starts_at) > currentTime" type="button" class="primary mt-2" :disabled="busy" @click="changeRsvp(true)">{{ selected.places ? 'Join session' : 'Join waitlist' }}</button>
+        <button v-else-if="Date.parse(selected.starts_at) > currentTime" type="button" class="secondary mt-2" :disabled="busy" @click="changeRsvp(false)">{{ rsvp.status === 'confirmed' ? 'Cancel RSVP' : 'Leave waitlist' }}</button>
+      </div>
+      <a v-if="selected.status === 'published' && (selected.owned || rsvp?.status === 'confirmed')" class="secondary mt-5 inline-flex" :href="'/messages?view=groups&session=' + selected.id">Open session group chat</a>
       <div v-if="selected.owned" class="mt-5 flex flex-wrap gap-2">
         <button v-if="selected.status === 'draft'" type="button" class="primary" :disabled="busy" @click="transition('publish')">Publish</button>
         <button v-if="selected.status !== 'cancelled'" type="button" class="secondary" :disabled="busy" @click="edit(selected)">Edit</button>
@@ -315,16 +335,20 @@ watch(() => props.mine, () => {
           <li v-for="person in roster" :key="person.account_code">{{ person.display_name ?? person.account_code }}</li>
         </ul>
       </div>
+      <div v-if="waitlist" class="mt-4">
+        <h3 class="font-semibold">Waitlist</h3>
+        <p v-if="!waitlist.length" class="text-muted">No one is waiting.</p>
+        <ol v-else class="mt-2 list-inside list-decimal">
+          <li v-for="person in waitlist" :key="person.account_code">{{ person.display_name ?? person.account_code }}</li>
+        </ol>
+      </div>
     </section>
 
     <p v-if="busy" role="status" class="mt-5 text-muted">Loading…</p>
-    <p v-else-if="!list.length && !error" role="status" class="panel mt-5">
+    <p v-else-if="!list.length && !error" class="panel mt-5">
       {{ mine ? 'You have no sports sessions yet.' : 'No upcoming sessions match these filters.' }}
     </p>
-    <p v-if="list.length && !busy" role="status" class="sr-only">
-      {{ list.length }} {{ list.length === 1 ? 'session' : 'sessions' }} shown. {{ hasMore ? 'More sessions available.' : '' }}
-    </p>
-    <ul v-if="list.length" aria-label="Sports sessions" class="mt-5 grid gap-3 lg:grid-cols-2">
+    <ul v-if="list.length" class="mt-5 grid gap-3 lg:grid-cols-2">
       <li v-for="session in list" :key="session.id" class="flex min-w-0 flex-col border border-[#c9d2ca] bg-[#f8f7f3] p-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div><p class="text-xs font-bold uppercase tracking-[.1em] text-[#306f66]">{{ label(session.sport) }} · {{ session.skill === 'all' ? 'All levels' : session.skill }}</p><h2 class="mt-2 text-xl font-bold tracking-tight">{{ session.title }}</h2></div>
@@ -337,7 +361,8 @@ watch(() => props.mine, () => {
           <div><dt class="text-[#52615a]">Organizer</dt><dd>{{ session.organizer_code }}</dd></div>
           <div><dt class="text-[#52615a]">Booking</dt><dd class="capitalize">{{ label(session.booking) }} · organiser reported</dd></div>
         </dl>
-        <button type="button" class="secondary mt-5 self-start" :disabled="busy" @click="open(session)">View details<span class="sr-only"> for {{ session.title }}, {{ campusDate.format(new Date(session.starts_at)) }} MYT</span></button>
+        <p v-if="!mine && session.match?.reasons.length" class="mt-3 text-sm text-[#306f66]">Recommended: {{ session.match.reasons.join(' · ') }}</p>
+        <button type="button" class="secondary mt-5 self-start" :disabled="busy" @click="open(session)">View details</button>
       </li>
     </ul>
     <button v-if="hasMore" type="button" class="secondary mt-4" :disabled="busy" @click="run(() => load(true))">Load more</button>

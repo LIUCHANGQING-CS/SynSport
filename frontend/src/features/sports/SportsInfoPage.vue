@@ -19,14 +19,14 @@ defineProps<{ page: 'how-it-works' | 'community' | 'contact' }>()
         <p class="info-lead">Find a game that fits. Meet people who want to play.</p>
         <section><span class="step">01</span><div><h2>Find your people</h2><p>Browse sessions that match your sport and schedule.</p><a href="/sports">Browse activities ↗</a></div></section>
         <section><span class="step">02</span><div><h2>Bring a session together</h2><p>Share the plan and manage available places. Check organiser-reported booking details before travelling.</p><a href="/sports?view=manage">Organise a session ↗</a></div></section>
-        <section><span class="step">03</span><div><h2>Play responsibly</h2><p>Communicate clearly and respect other players.</p><a href="/guidelines">Read community guidelines ↗</a></div></section>
+        <section><span class="step">03</span><div><h2>Play responsibly</h2><p>Communicate clearly and respect other players.</p></div></section>
       </template>
       <template v-else>
         <p class="info-kicker">SynSport / Contact us</p>
         <h1>Get in touch.</h1>
         <p class="info-lead">Questions or feedback? Contact the SynSport team.</p>
         <section><span class="step">01</span><div><h2>Email</h2><p><a href="mailto:changqing.se@gmail.com">changqing.se@gmail.com</a></p><p>Include the relevant page or session. Do not send passwords.</p></div></section>
-        <section><span class="step">02</span><div><h2>Quick answers</h2><p>Find answers about accounts and sessions.</p><a href="/help">Visit the help centre ↗</a></div></section>
+        <section><span class="step">02</span><div><h2>Quick answers</h2><p>Find answers about accounts and sessions.</p><a href="/contact">Contact us ↗</a></div></section>
       </template>
     </div>
   </div>
