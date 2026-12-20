@@ -1,5 +1,5 @@
 import unittest
-from backend.security import hasher, password_hash, session_digest
+from backend.accounts.security import hasher, password_hash, session_digest
 
 
 class SecurityTests(unittest.TestCase):

@@ -1,4 +1,5 @@
 """Functional coverage for sports profiles, organizer workflows and discovery."""
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 import sqlite3
@@ -11,7 +12,7 @@ import os
 from fastapi.testclient import TestClient
 
 from backend import app as application
-from backend.security import COOKIE, issue_session
+from backend.accounts.security import COOKIE, issue_session
 
 ORIGIN = "https://sports.test"
 HEADERS = {"Origin": ORIGIN, "X-SynSport-Request": "1"}
@@ -163,6 +164,99 @@ class SportsTests(unittest.TestCase):
         self.assertEqual(self.owner.post(path + "/cancel", json={"confirm": True}).json()["status"], "cancelled")
         self.assertEqual(self.owner.post(path + "/publish").status_code, 409)
         self.assertEqual(self.member.get(path).status_code, 404)
+
+    def test_rsvp_waitlist_fifo_and_restart_persistence(self):
+        base = "/api/sports/activities"
+        third = self.student("third@graduate.utm.my")
+        fourth = self.student("fourth@graduate.utm.my")
+        created = self.owner.post(base, json=self.session | {"capacity": 1}).json()
+        path = f"{base}/{created['id']}"
+        self.assertEqual(self.member.post(path + "/rsvp").status_code, 404)
+        self.assertEqual(self.owner.post(path + "/publish").status_code, 200)
+        self.assertEqual(self.owner.post(path + "/rsvp").status_code, 409)
+        self.assertEqual(self.member.post(path + "/rsvp").json()["status"], "confirmed")
+        self.assertEqual(self.member.post(path + "/rsvp").json()["status"], "confirmed")
+        self.assertEqual(third.post(path + "/rsvp").json(), {"status": "waitlisted", "position": 1})
+        self.assertEqual(fourth.post(path + "/rsvp").json(), {"status": "waitlisted", "position": 2})
+        self.assertEqual(self.owner.get(path + "/waitlist").status_code, 200)
+        self.assertEqual(self.member.get(path + "/waitlist").status_code, 404)
+        self.assertEqual(self.owner.get(path).json()["participant_count"], 1)
+        application.initialize_database()
+        self.assertEqual(third.get(path + "/rsvp").json(), {"status": "waitlisted", "position": 1})
+        self.assertEqual(self.member.delete(path + "/rsvp").json()["status"], "none")
+        self.assertEqual(third.get(path + "/rsvp").json()["status"], "confirmed")
+        self.assertEqual(fourth.get(path + "/rsvp").json()["position"], 1)
+        self.assertEqual(third.delete(path + "/rsvp").status_code, 200)
+        self.assertEqual(fourth.get(path + "/rsvp").json()["status"], "confirmed")
+        self.assertEqual(len(self.owner.get(path + "/participants").json()["participants"]), 1)
+        self.assertEqual(self.owner.post(path + "/cancel", json={"confirm": True}).status_code, 200)
+        self.assertEqual(self.member.post(path + "/rsvp").status_code, 404)
+        self.assertEqual(self.owner.get(path + "/waitlist").json()["waitlist"], [])
+
+    def test_concurrent_last_place_goes_to_only_one_member(self):
+        third = self.student("race@graduate.utm.my")
+        created = self.owner.post("/api/sports/activities", json=self.session | {"capacity": 1}).json()
+        path = f"/api/sports/activities/{created['id']}"
+        self.owner.post(path + "/publish")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda client: client.post(path + "/rsvp").json()["status"], (self.member, third)))
+        self.assertCountEqual(results, ["confirmed", "waitlisted"])
+        self.assertEqual(self.owner.get(path).json()["participant_count"], 1)
+        self.assertEqual(len(self.owner.get(path + "/waitlist").json()["waitlist"]), 1)
+
+    def test_capacity_increase_promotes_waitlist_immediately(self):
+        created = self.owner.post("/api/sports/activities", json=self.session | {"capacity": 1}).json()
+        path = f"/api/sports/activities/{created['id']}"
+        self.owner.post(path + "/publish")
+        self.member.post(path + "/rsvp")
+        self.other.get(path)
+        third = self.student("promote@graduate.utm.my")
+        self.assertEqual(third.post(path + "/rsvp").json()["status"], "waitlisted")
+        updated = self.owner.put(path, json=self.session | {"capacity": 2})
+        self.assertEqual(updated.status_code, 200, updated.text)
+        self.assertEqual(third.get(path + "/rsvp").json()["status"], "confirmed")
+        self.assertEqual(updated.json()["participant_count"], 2)
+
+    def test_started_session_preserves_historical_participation(self):
+        created = self.owner.post("/api/sports/activities", json=self.session | {"capacity": 1}).json()
+        path = f"/api/sports/activities/{created['id']}"
+        self.owner.post(path + "/publish")
+        self.assertEqual(self.member.post(path + "/rsvp").json()["status"], "confirmed")
+        with application.db() as connection:
+            connection.execute("UPDATE activities SET starts_at=?,ends_at=? WHERE id=?", (
+                int((datetime.now(ZoneInfo("Asia/Kuala_Lumpur")) - timedelta(hours=2)).timestamp()),
+                int((datetime.now(ZoneInfo("Asia/Kuala_Lumpur")) - timedelta(hours=1)).timestamp()), created["id"]))
+        self.assertEqual(self.member.delete(path + "/rsvp").status_code, 409)
+        self.assertEqual(self.member.post(path + "/rsvp").status_code, 409)
+        self.assertEqual(self.owner.get(path).json()["participant_count"], 1)
+
+    def test_my_participation_separates_rsvp_and_waitlist(self):
+        first = self.owner.post("/api/sports/activities", json=self.session | {"capacity": 1}).json()
+        second = self.owner.post("/api/sports/activities", json=self.session | {"capacity": 1, "title": "Second game"}).json()
+        for entry in (first, second):
+            self.owner.post(f"/api/sports/activities/{entry['id']}/publish")
+        self.member.post(f"/api/sports/activities/{first['id']}/rsvp")
+        third = self.student("participation@graduate.utm.my")
+        third.post(f"/api/sports/activities/{second['id']}/rsvp")
+        self.member.post(f"/api/sports/activities/{second['id']}/rsvp")
+        base = "/api/sports/activities/my-participation"
+        confirmed = self.member.get(base, params={"state": "confirmed"})
+        waiting = self.member.get(base, params={"state": "waitlisted"})
+        self.assertEqual([item["id"] for item in confirmed.json()["activities"]], [first["id"]])
+        self.assertEqual([item["id"] for item in waiting.json()["activities"]], [second["id"]])
+        self.assertEqual(waiting.json()["activities"][0]["waitlist_position"], 1)
+        self.assertEqual(self.owner.get(base).json()["activities"], [])
+        self.assertEqual(self.member.get(base, params={"state": "invalid"}).status_code, 422)
+        self.assertEqual(self.anonymous.get(base).status_code, 401)
+
+    def test_match_uses_private_profile_without_exposing_it(self):
+        self.assertEqual(self.member.put("/api/sports/profiles/me", json=PROFILE).status_code, 200)
+        created = self.owner.post("/api/sports/activities", json=self.session).json()
+        self.owner.post(f"/api/sports/activities/{created['id']}/publish")
+        result = self.member.get("/api/sports/activities").json()["activities"][0]
+        self.assertGreaterEqual(result["match"]["score"], 75)
+        self.assertIn("Your preferred sport", result["match"]["reasons"])
+        self.assertNotIn("account_id", result)
 
     def test_session_time_booking_and_status_persistence(self):
         base = "/api/sports/activities"

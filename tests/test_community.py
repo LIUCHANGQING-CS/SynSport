@@ -8,7 +8,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from backend import app as application
-from backend.security import COOKIE, issue_session
+from backend.accounts.security import COOKIE, issue_session
 
 ORIGIN = "https://sports.test"
 HEADERS = {"Origin": ORIGIN, "X-SynSport-Request": "1"}
@@ -34,19 +34,26 @@ class CommunityTests(unittest.TestCase):
         client.cookies.set(COOKIE, token)
         return client
 
-    def test_partner_privacy_connections_and_messages(self):
+    def test_partner_privacy_and_direct_messages(self):
         base = "/api/community"
         code = self.sam.get("/api/auth/me").json()["account_code"]
         self.assertEqual(len(self.alex.get(base + "/partners").json()["people"]), 1)
-        self.assertEqual(self.alex.post(base + "/messages/" + code, json={"body": "Hello"}).status_code, 403)
-        self.assertEqual(self.alex.post(base + "/connections", json={"account_code": code}).status_code, 201)
-        request = self.sam.get(base + "/connections").json()["connections"][0]
-        self.assertEqual(self.sam.post(base + f"/connections/{request['id']}", json={"decision": "accept"}).status_code, 200)
+        self.assertEqual(self.alex.get(base + "/connections").status_code, 404)
+        self.assertEqual(self.alex.post(base + "/connections", json={"account_code": code}).status_code, 405)
+        self.assertEqual(self.sam.put(base + "/settings", json={"discoverable": False, "allow_messages": True}).status_code, 200)
+        self.assertEqual(self.alex.post(base + "/messages/" + code, json={"body": "Hello"}).status_code, 404)
+        self.assertEqual(self.sam.put(base + "/settings", json={"discoverable": True, "allow_messages": True}).status_code, 200)
         self.assertEqual(self.alex.post(base + "/messages/" + code, json={"body": "Hello"}).status_code, 201)
+        self.assertEqual(self.sam.get(base + "/messages").json()["conversations"][0]["unread"], 1)
+        self.sam.get(base + "/messages/" + self.alex.get("/api/auth/me").json()["account_code"])
+        self.assertEqual(self.sam.get(base + "/messages").json()["conversations"][0]["unread"], 0)
         self.assertEqual(self.sam.get(base + "/notifications").json()["notifications"][0]["kind"], "message")
         self.assertEqual(self.sam.put(base + "/settings", json={"discoverable": False, "allow_messages": False}).status_code, 200)
         self.assertEqual(self.alex.get(base + "/partners").json()["people"], [])
         self.assertEqual(self.alex.post(base + "/messages/" + code, json={"body": "Again"}).status_code, 403)
+        self.assertEqual(len(self.alex.get(base + "/messages/" + code).json()["messages"]), 1)
+        with application.db() as connection:
+            self.assertFalse(connection.execute("SELECT 1 FROM sqlite_schema WHERE name='connections'").fetchone())
 
     def test_club_and_tournament_ownership(self):
         base = "/api/community"
