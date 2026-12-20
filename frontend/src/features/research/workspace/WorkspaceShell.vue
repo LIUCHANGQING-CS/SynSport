@@ -30,8 +30,12 @@ const title = computed(() => workspaceGroups.filter(group => !group.type || grou
 
 <template>
   <div class="min-h-dvh bg-surface">
-    <header class="workspace-top flex flex-wrap items-center gap-3 border-b border-rule bg-white px-4 py-3 md:px-6">
-      <button type="button" class="secondary" aria-controls="workspace-navigation" :aria-expanded="!collapsed" @click="collapsed = !collapsed">Menu</button>
+    <header class="workspace-top console-toolbar flex flex-wrap items-center gap-3 border-b border-rule bg-white px-4 py-3 md:px-6">
+      <button type="button" class="workspace-brand-toggle" aria-controls="workspace-navigation"
+        :aria-expanded="!collapsed" :aria-label="collapsed ? 'Expand workspace menu' : 'Collapse workspace menu'"
+        :title="collapsed ? 'Expand menu' : 'Collapse menu'" @click="collapsed = !collapsed">
+        <img src="/synsport-mark.png" alt="" width="40" height="40">
+      </button>
       <a class="site-brand" href="/workspace"><span>SynSport</span></a>
       <div class="relative order-last w-full max-w-md md:order-none md:ms-auto">
         <label class="sr-only" for="workspace-search">Search questionnaires and quizzes</label>
@@ -66,19 +70,19 @@ const title = computed(() => workspaceGroups.filter(group => !group.type || grou
         </section>
       </div>
     </header>
-    <div class="grid" :class="collapsed ? '' : 'lg:grid-cols-[14rem_minmax(0,1fr)]'">
+    <div class="grid min-w-0" :class="collapsed ? '' : 'lg:grid-cols-[15rem_minmax(0,1fr)]'">
       <nav v-show="!collapsed" id="workspace-navigation" aria-label="Survey workspace"
-        class="border-b border-rule bg-[#272c31] px-4 py-5 text-white lg:min-h-[calc(100dvh-5rem)] lg:border-e lg:border-b-0">
-        <section v-for="group in workspaceGroups" :key="group.title" class="mb-5 border-b border-white/20 pb-4">
-          <h2 class="mb-2 text-xs font-semibold tracking-wide text-slate-300 uppercase">{{ group.title }}</h2>
+        class="workspace-sidebar border-b border-rule bg-white px-3 py-5 lg:min-h-[calc(100dvh-5rem)] lg:border-e lg:border-b-0">
+        <section v-for="group in workspaceGroups" :key="group.title" class="mb-5 border-b border-rule pb-4">
+          <h2 class="mb-2 px-3 text-xs font-semibold tracking-wide text-muted uppercase">{{ group.title }}</h2>
           <div class="flex flex-wrap gap-1 lg:grid">
             <template v-for="[id, label] in group.items" :key="id">
               <button v-if="id !== 'audit'" type="button"
-                class="min-h-11 border-s-2 px-3 text-start hover:bg-white/10"
-                :class="view === id && (!group.type || group.type === type) ? 'border-blue-400 bg-white/10 font-semibold' : 'border-transparent'"
+                class="min-h-11 border-s-2 px-3 text-start hover:bg-[#e3efeb]"
+                :class="view === id && (!group.type || group.type === type) ? 'border-brand bg-[#e3efeb] font-semibold text-brand' : 'border-transparent'"
                 :aria-current="view === id && (!group.type || group.type === type) ? 'page' : undefined" @click="emit('navigate', id, group.type)">{{ label }}</button>
             </template>
-            <a v-if="group.title === 'Workspace'" class="flex min-h-11 items-center px-3 hover:bg-white/10" href="/workflow">Documentation</a>
+            <a v-if="group.title === 'Workspace'" class="flex min-h-11 items-center px-3 hover:bg-[#e3efeb]" href="/workflow">Documentation</a>
           </div>
         </section>
       </nav>

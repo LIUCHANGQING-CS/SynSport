@@ -52,6 +52,7 @@ const reason = ref('')
 const actionError = ref('')
 const saving = ref(false)
 const mainHeading = ref<HTMLHeadingElement>()
+const navigationCollapsed = ref(false)
 let loadNumber = 0
 const headers = computed(() => section.value === 'overview' ? [] : columns[section.value])
 
@@ -209,13 +210,16 @@ onUnmounted(() => {
 
 <template>
   <a href="#management-main" class="skip-content">Skip to content</a>
-  <header class="border-b border-rule bg-white">
-    <div class="mx-auto flex max-w-[100rem] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-7">
-      <a class="site-brand" href="/admin2223"><span>SynSport <small>Administration</small></span></a>
+  <header class="console-toolbar">
+    <div class="flex w-full flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2"><button v-if="overview" type="button" class="console-brand-toggle" aria-controls="admin-navigation"
+        :aria-expanded="!navigationCollapsed" :aria-label="navigationCollapsed ? 'Expand navigation' : 'Collapse navigation'" @click="navigationCollapsed = !navigationCollapsed"><img src="/synsport-mark.png" alt="" width="34" height="34"></button>
+      <a class="console-brand-name" href="/admin2223">SynSport <small class="text-sm font-medium text-muted">Administration</small></a></div>
       <div class="flex flex-wrap items-center gap-2">
         <span v-if="overview" class="me-2 text-sm font-medium text-muted">{{ overview.account_code }}</span>
-        <a class="secondary text-sm" href="/workspace">Survey workspace</a>
-        <button type="button" class="secondary text-sm" @click="signOut">Sign out</button>
+        <a class="text-sm text-[#126d60]" href="/ticket">Ticket centre</a>
+        <a class="text-sm text-[#126d60]" href="/workspace">Survey workspace</a>
+        <button type="button" class="console-account" @click="signOut">Sign out</button>
       </div>
     </div>
   </header>
@@ -226,16 +230,15 @@ onUnmounted(() => {
     <a v-if="denied" class="secondary" href="/workspace">Return to survey workspace</a>
     <button v-else-if="error" type="button" class="secondary" @click="load()">Retry</button>
   </main>
-  <div v-else class="mx-auto grid min-h-[calc(100dvh-4rem)] max-w-[100rem] bg-surface lg:grid-cols-[15rem_minmax(0,1fr)]">
-    <nav aria-label="Administration" class="border-b border-rule bg-ink p-4 text-white lg:border-e lg:border-b-0">
-      <div class="flex flex-wrap gap-1 lg:grid">
+  <div v-else class="console-admin-layout min-h-[calc(100dvh-4rem)]" :class="{ 'console-admin-collapsed': navigationCollapsed }">
+    <nav v-show="!navigationCollapsed" id="admin-navigation" aria-label="Administration" class="console-admin-sidebar border-b border-rule bg-white p-3 lg:border-e lg:border-b-0">
+      <p class="console-nav-heading">Administration</p><div class="flex flex-wrap gap-1 lg:grid">
         <button v-for="(title, key) in sections" :key="key" type="button"
-          class="min-h-11 border-s-2 px-3 py-2 text-start text-sm hover:bg-white/10"
-          :class="section === key ? 'border-blue-400 bg-white/10 font-semibold' : 'border-transparent'"
+          class="console-nav-link"
           :aria-current="section === key ? 'page' : undefined" @click="changeSection(key)">{{ title }}</button>
       </div>
     </nav>
-    <main id="management-main" tabindex="-1" class="min-w-0 p-4 sm:p-7 lg:p-9">
+    <main id="management-main" tabindex="-1" class="console-main min-w-0 p-4 sm:p-7 lg:p-9">
       <div class="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-rule pb-4">
         <div>
           <p class="mb-1 text-sm text-muted">Administration</p>
