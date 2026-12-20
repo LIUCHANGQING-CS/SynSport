@@ -14,7 +14,7 @@ const path = location.pathname.replace(/\/$/, '')
         <a href="/about" :aria-current="path === '/about' ? 'page' : undefined">About us</a>
       </nav>
       <div class="ms-auto flex flex-wrap items-center gap-2" aria-label="SynSport account" role="group">
-        <a v-if="session === 'signed-in'" href="/sports" class="header-access">Sports workspace</a>
+        <a v-if="session === 'signed-in'" href="/dashboard" class="header-access">Sports workspace</a>
         <template v-else-if="session === 'signed-out'">
           <a href="/login" class="header-signin" :aria-current="path === '/login' ? 'page' : undefined">Sign in</a>
           <a href="/register" class="header-register" :aria-current="path === '/register' ? 'page' : undefined">Register</a>

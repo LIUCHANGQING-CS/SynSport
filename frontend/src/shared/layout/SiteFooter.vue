@@ -5,9 +5,7 @@ const githubUrl = /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/.test(import.meta.en
 defineProps<{ showCookieSettings: boolean }>()
 const primaryLinks = [
   { label: 'About us', href: '/about' },
-  { label: 'Help centre', href: '/help' },
   { label: 'Contact us', href: '/contact' },
-  { label: 'Community guidelines', href: '/guidelines' },
 ]
 </script>
 
