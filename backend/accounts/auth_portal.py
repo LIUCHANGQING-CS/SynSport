@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS challenge_receipts (digest TEXT PRIMARY KEY, expires 
 CREATE TABLE IF NOT EXISTS auth_throttle (
     bucket TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS auth_links_expiry ON auth_links(expires);
+CREATE INDEX IF NOT EXISTS challenge_receipts_expiry ON challenge_receipts(expires);
+CREATE INDEX IF NOT EXISTS auth_throttle_expiry ON auth_throttle(expires);
 """
 TEST_SITE_KEYS = {"1x00000000000000000000AA", "2x00000000000000000000AB", "3x00000000000000000000FF"}
 TEST_SECRET_KEYS = {"1x0000000000000000000000000000000AA",
@@ -45,6 +48,10 @@ def development():
     return env("ENV") == "development" and urlsplit(origin()).hostname in {"localhost", "127.0.0.1", "::1"}
 
 
+def local_challenge_bypass():
+    return development() and env("DEV_BYPASS_CHALLENGE") == "1"
+
+
 def secure_cookie():
     return not development() or origin().startswith("https://")
 
@@ -54,7 +61,7 @@ def provider_config():
         app_url = urlsplit(origin())
         valid_port = app_url.port is None or app_url.port > 0
     except ValueError:
-        return {"site_key": "", "reset": False, "registration": False}
+        return {"site_key": "", "reset": False, "registration": False, "challenge_bypass": False}
     valid_origin = valid_port and (app_url.scheme == "https" or development()) and bool(app_url.hostname) and not (
         app_url.username or app_url.password or app_url.path or app_url.query or app_url.fragment
     )
@@ -63,8 +70,9 @@ def provider_config():
     test_pair = development() and site in TEST_SITE_KEYS and secret in TEST_SECRET_KEYS
     enabled = bool(valid_origin and len(env("SESSION_SECRET")) >= 32 and site and secret
                    and hostname == app_url.hostname and (test_pair or not dummy_key))
-    reset = bool(enabled and all(env(key) for key in ("SMTP_HOST", "SMTP_FROM", "SMTP_USERNAME", "SMTP_PASSWORD")))
-    return {"site_key": site if enabled else "", "reset": reset, "registration": reset}
+    bypass = local_challenge_bypass() and valid_origin and len(env("SESSION_SECRET")) >= 32
+    reset = bool((enabled or bypass) and all(env(key) for key in ("SMTP_HOST", "SMTP_FROM", "SMTP_USERNAME", "SMTP_PASSWORD")))
+    return {"site_key": site if enabled and not bypass else "", "reset": reset, "registration": reset, "challenge_bypass": bypass}
 
 
 def require_auth_origin(request):
@@ -93,10 +101,13 @@ def provider_post(url, fields):
 
 
 def verify_challenge(db, request, token):
-    if not provider_config()["site_key"]:
+    config = provider_config()
+    if not config["site_key"] and not config["challenge_bypass"]:
         raise HTTPException(503, "Secure sign-in is unavailable. Contact the platform administrator.")
     require_auth_origin(request)
     throttle(db, request, "challenge")
+    if config["challenge_bypass"]:
+        return
     if not token:
         raise HTTPException(422, "Complete the security verification.")
     test_widget = development() and env("TURNSTILE_SITE_KEY") in TEST_SITE_KEYS

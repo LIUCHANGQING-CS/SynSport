@@ -15,15 +15,6 @@ CREATE TABLE IF NOT EXISTS member_settings (
   discoverable INTEGER NOT NULL DEFAULT 1 CHECK(discoverable IN (0,1)),
   allow_messages INTEGER NOT NULL DEFAULT 1 CHECK(allow_messages IN (0,1))
 );
-CREATE TABLE IF NOT EXISTS connections (
-  id INTEGER PRIMARY KEY,
-  low_account INTEGER NOT NULL REFERENCES accounts(id),
-  high_account INTEGER NOT NULL REFERENCES accounts(id),
-  requester INTEGER NOT NULL REFERENCES accounts(id),
-  state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','accepted')),
-  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE(low_account,high_account), CHECK(low_account<high_account)
-);
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY,
   sender INTEGER NOT NULL REFERENCES accounts(id),
@@ -77,14 +68,6 @@ class Settings(BaseModel):
     allow_messages: bool = True
 
 
-class Connect(BaseModel):
-    account_code: str = Field(pattern=r"^SS[0-9]{4,}$")
-
-
-class Decision(BaseModel):
-    decision: Literal["accept", "decline"]
-
-
 class Message(BaseModel):
     body: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
@@ -125,15 +108,16 @@ def settings(connection, account):
             "allow_messages": bool(row["allow_messages"]) if row else True}
 
 
-def connection_for(connection, one, other):
-    return connection.execute("SELECT * FROM connections WHERE low_account=? AND high_account=?",
-                              (min(one, other), max(one, other))).fetchone()
-
-
-def require_connection(connection, one, other):
-    row = connection_for(connection, one, other)
-    if not row or row["state"] != "accepted":
-        raise HTTPException(403, "Connect with this member before messaging.")
+def require_message_target(connection, sender, recipient):
+    if sender == recipient:
+        raise HTTPException(404, "Member not available for messaging.")
+    preference = settings(connection, recipient)
+    if not preference["allow_messages"]:
+        raise HTTPException(403, "This member is not receiving messages.")
+    has_history = connection.execute("SELECT 1 FROM messages WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?) LIMIT 1",
+                                     (sender, recipient, recipient, sender)).fetchone()
+    if not has_history and (not preference["discoverable"] or not read_profile(connection, recipient, own=False)):
+        raise HTTPException(404, "Member not available for messaging.")
 
 
 def router(db):
@@ -172,75 +156,28 @@ def router(db):
             people = []
             for row in rows:
                 profile = read_profile(connection, row["account_id"], own=False)
-                relation = connection_for(connection, user["id"], row["account_id"])
                 people.append({"account_code": row["code"], "profile": profile,
-                               "connection": relation["state"] if relation else None,
-                               "requested_by_me": bool(relation and relation["requester"] == user["id"])})
+                               "can_message": settings(connection, row["account_id"])["allow_messages"]})
             return {"people": people}
-
-    @routes.get("/connections")
-    def list_connections(request: Request):
-        with db() as connection:
-            user = require_student(connection, request)
-            rows = connection.execute("SELECT * FROM connections WHERE low_account=? OR high_account=? ORDER BY id DESC",
-                                      (user["id"], user["id"])).fetchall()
-            return {"connections": [{"id": row["id"], "person": person(connection, row["high_account"] if row["low_account"] == user["id"] else row["low_account"]),
-                                     "state": row["state"], "requested_by_me": row["requester"] == user["id"]} for row in rows]}
-
-    @routes.post("/connections", status_code=201)
-    def connect(payload: Connect, request: Request):
-        with db() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            user = require_student(connection, request)
-            target = connection.execute("SELECT account_id FROM account_numbers WHERE code=?", (payload.account_code,)).fetchone()
-            if not target or target["account_id"] == user["id"] or not read_profile(connection, target["account_id"], own=False) or not settings(connection, target["account_id"])["discoverable"]:
-                raise HTTPException(404, "Member not available for connection.")
-            if connection_for(connection, user["id"], target["account_id"]):
-                raise HTTPException(409, "A connection already exists.")
-            connection.execute("INSERT INTO connections(low_account,high_account,requester) VALUES(?,?,?)",
-                               (min(user["id"], target["account_id"]), max(user["id"], target["account_id"]), user["id"]))
-            code = user["account_code"]
-            alert(connection, target["account_id"], "connection", f"{code} sent you a connection request.", "/connections")
-            return {"requested": True}
-
-    @routes.post("/connections/{connection_id}")
-    def decide_connection(connection_id: int, payload: Decision, request: Request):
-        with db() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            user = require_student(connection, request)
-            row = connection.execute("SELECT * FROM connections WHERE id=? AND state='pending'", (connection_id,)).fetchone()
-            if not row or user["id"] not in (row["low_account"], row["high_account"]) or row["requester"] == user["id"]:
-                raise HTTPException(404, "Connection request not found.")
-            if payload.decision == "accept":
-                connection.execute("UPDATE connections SET state='accepted' WHERE id=?", (connection_id,))
-                alert(connection, row["requester"], "connection", f"{user['account_code']} accepted your connection request.", "/connections")
-            else:
-                connection.execute("DELETE FROM connections WHERE id=?", (connection_id,))
-            return {"state": "accepted" if payload.decision == "accept" else "declined"}
-
-    @routes.delete("/connections/{connection_id}")
-    def remove_connection(connection_id: int, request: Request):
-        with db() as connection:
-            user = require_student(connection, request)
-            row = connection.execute("SELECT 1 FROM connections WHERE id=? AND (low_account=? OR high_account=?)",
-                                     (connection_id, user["id"], user["id"])).fetchone()
-            if not row:
-                raise HTTPException(404, "Connection not found.")
-            connection.execute("DELETE FROM connections WHERE id=?", (connection_id,))
-            return {"removed": True}
 
     @routes.get("/messages")
     def conversations(request: Request):
         with db() as connection:
             user = require_student(connection, request)
-            rows = connection.execute("SELECT * FROM connections WHERE state='accepted' AND (low_account=? OR high_account=?) ORDER BY id DESC",
-                                      (user["id"], user["id"])).fetchall()
+            rows = connection.execute("""
+                SELECT DISTINCT CASE WHEN sender=? THEN recipient ELSE sender END AS other
+                FROM messages WHERE sender=? OR recipient=?
+            """, (user["id"], user["id"], user["id"])).fetchall()
             result = []
             for row in rows:
-                other = row["high_account"] if row["low_account"] == user["id"] else row["low_account"]
+                other = row["other"]
                 last = connection.execute("SELECT body,created FROM messages WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?) ORDER BY id DESC LIMIT 1",
                                           (user["id"], other, other, user["id"])).fetchone()
-                result.append({"person": person(connection, other), "last": dict(last) if last else None})
+                unread = connection.execute("SELECT count(*) FROM messages WHERE sender=? AND recipient=? AND read_at IS NULL",
+                                            (other, user["id"])).fetchone()[0]
+                result.append({"person": person(connection, other), "last": dict(last) if last else None,
+                               "unread": unread})
+            result.sort(key=lambda item: item["last"]["created"], reverse=True)
             return {"conversations": result}
 
     @routes.get("/messages/{account_code}")
@@ -250,7 +187,10 @@ def router(db):
             target = connection.execute("SELECT account_id FROM account_numbers WHERE code=?", (account_code,)).fetchone()
             if not target:
                 raise HTTPException(404, "Conversation not found.")
-            require_connection(connection, user["id"], target["account_id"])
+            has_history = connection.execute("SELECT 1 FROM messages WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?) LIMIT 1",
+                                             (user["id"], target["account_id"], target["account_id"], user["id"])).fetchone()
+            if not has_history:
+                require_message_target(connection, user["id"], target["account_id"])
             rows = connection.execute("SELECT id,sender,body,created FROM messages WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?) ORDER BY id DESC LIMIT 100",
                                       (user["id"], target["account_id"], target["account_id"], user["id"])).fetchall()
             connection.execute("UPDATE messages SET read_at=CURRENT_TIMESTAMP WHERE sender=? AND recipient=? AND read_at IS NULL",
@@ -266,9 +206,7 @@ def router(db):
             target = connection.execute("SELECT account_id FROM account_numbers WHERE code=?", (account_code,)).fetchone()
             if not target:
                 raise HTTPException(404, "Conversation not found.")
-            require_connection(connection, user["id"], target["account_id"])
-            if not settings(connection, target["account_id"])["allow_messages"]:
-                raise HTTPException(403, "This member is not receiving messages.")
+            require_message_target(connection, user["id"], target["account_id"])
             message_id = connection.execute("INSERT INTO messages(sender,recipient,body) VALUES(?,?,?)",
                                             (user["id"], target["account_id"], payload.body)).lastrowid
             alert(connection, target["account_id"], "message", f"New message from {user['account_code']}.", "/messages?with=" + user["account_code"])

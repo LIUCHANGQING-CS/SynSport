@@ -4,7 +4,6 @@ import re
 import sqlite3
 from contextlib import asynccontextmanager, closing, contextmanager
 from pathlib import Path
-from argon2.exceptions import VerificationError
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -12,72 +11,48 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend.accounts import auth_portal as portal
-from .routers import activity, auth, community, profile, tickets
-from backend.accounts.security import COOKIE, SCHEMA, authenticate, hasher, password_hash, session_digest, verify_login
+from .routers import activity, auth, community, profile, rsvp, session_chat, tickets
+from .storage import require_persistent_storage
+from backend.accounts.security import COOKIE, SCHEMA, authenticate, password_hash, session_digest, verify_login
 
 
 database = Path(os.getenv("SYNSPORT_DB", "data/synsport.sqlite3"))
 
 
 @contextmanager
-def db():
-    with closing(sqlite3.connect(database, timeout=10)) as connection, connection:
+def db(*, create=False):
+    mode = "rwc" if create else "rw"
+    uri = f"{database.absolute().as_uri()}?mode={mode}"
+    with closing(sqlite3.connect(uri, uri=True, timeout=10)) as connection, connection:
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA synchronous=FULL")
         connection.execute("PRAGMA secure_delete=ON")
         yield connection
 
 
-def initialize_database():
-    database.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with db() as connection:
-        database.chmod(0o600)
-        connection.execute("PRAGMA journal_mode=WAL")
-        connection.executescript(SCHEMA + portal.AUTH_SCHEMA + auth.SCHEMA + profile.SCHEMA + activity.SCHEMA + tickets.SCHEMA + community.SCHEMA)
-        auth.migrate_signup_links(connection)
-        connection.commit()
-        provision_admin(connection)
-
-
-def admin_settings():
-    username = os.getenv("SYNSPORT_ADMIN_USERNAME", "").strip().casefold()
-    password = os.getenv("SYNSPORT_ADMIN_PASSWORD", "")
-    email = os.getenv("SYNSPORT_ADMIN_EMAIL", "").strip().casefold()
-    if not (re.fullmatch(r"[a-z0-9._-]{3,64}", username) and len(password) >= 12 and auth.is_student(email)):
-        return None
-    return username, password, email
-
-
-def provision_admin(connection):
-    settings = admin_settings()
-    if not settings:
-        return
-    username, password, email = settings
-    connection.execute("BEGIN IMMEDIATE")
-    account = connection.execute("SELECT accounts.id,accounts.username,accounts.password_hash,accounts.role "
-                                 "FROM accounts JOIN verified_emails ON verified_emails.account=accounts.id "
-                                 "WHERE verified_emails.email=?", (email,)).fetchone()
-    taken = connection.execute("SELECT id FROM accounts WHERE username=?", (username,)).fetchone()
-    if account and taken and account["id"] != taken["id"]:
-        raise RuntimeError("Admin username belongs to a different account.")
-    if account:
-        account_id = account["id"]
-        try:
-            same_password = hasher.verify(account["password_hash"], password)
-        except (VerificationError, ValueError):
-            same_password = False
-        if not same_password or account["username"] != username or account["role"] != "admin":
-            connection.execute("UPDATE accounts SET username=?,password_hash=?,role='admin' WHERE id=?",
-                               (username, password_hash(password), account_id))
-            connection.execute("DELETE FROM sessions WHERE account=?", (account_id,))
-    elif taken:
-        raise RuntimeError("Admin username belongs to an account without the configured email.")
+def initialize_database(*, provisioning=False):
+    persistent = os.getenv("SYNSPORT_REQUIRE_PERSISTENT_DB") == "1"
+    if persistent:
+        require_persistent_storage(database)
+        if not database.is_file() or (not provisioning and database.stat().st_size == 0):
+            raise RuntimeError("Persistent database is missing or empty. Restore it before starting SynSport.")
     else:
-        account_id = connection.execute(
-            "INSERT INTO accounts(username,password_hash,role) VALUES(?,?,'admin')",
-            (username, password_hash(password)),
-        ).lastrowid
-        connection.execute("INSERT INTO verified_emails(account,email) VALUES(?,?)", (account_id, email))
+        database.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+
+    with db(create=not persistent and not provisioning) as connection:
+        if persistent and not provisioning:
+            identity = connection.execute(
+                "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('accounts','verified_emails','activities')"
+            ).fetchone()
+            if identity[0] != 3:
+                raise RuntimeError("Existing SQLite file is not a SynSport database.")
+        database.chmod(0o600)
+        if connection.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
+            raise RuntimeError("SQLite could not enable WAL on the configured filesystem.")
+        connection.executescript("BEGIN IMMEDIATE;\n" + SCHEMA + portal.AUTH_SCHEMA + auth.SCHEMA
+                                 + profile.SCHEMA + activity.SCHEMA + rsvp.SCHEMA + session_chat.SCHEMA + tickets.SCHEMA + community.SCHEMA)
+        auth.migrate_signup_links(connection)
 
 
 @asynccontextmanager
@@ -141,6 +116,11 @@ class ResetPassword(Challenge):
 
 @app.get("/api/health")
 def health():
+    try:
+        with db() as connection:
+            connection.execute("SELECT 1 FROM accounts LIMIT 1").fetchone()
+    except sqlite3.Error:
+        return JSONResponse({"status": "database_unavailable"}, status_code=503)
     return {"status": "ok"}
 
 
@@ -201,23 +181,26 @@ def reset_password(payload: ResetPassword, request: Request):
     return {"reset": True}
 
 
-@app.get("/api/auth/me")
-def whoami(request: Request):
-    with db() as connection:
-        return dict(authenticate(connection, request))
+def admin_identity():
+    username = os.getenv("SYNSPORT_ADMIN_USERNAME", "").strip().casefold()
+    email = os.getenv("SYNSPORT_ADMIN_EMAIL", "").strip().casefold()
+    if not re.fullmatch(r"[a-z0-9._-]{3,64}", username) or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        return None
+    return username, email
+
+
+def require_legacy_admin(connection, user):
+    identity = admin_identity()
+    if not identity or user["role"] != "admin" or user["username"] != identity[0] or not connection.execute(
+        "SELECT 1 FROM verified_emails WHERE account=? AND email=?", (user["id"], identity[1])
+    ).fetchone():
+        raise HTTPException(403, "Administrator access required.")
 
 
 @app.get("/api/admin2223/overview")
 def admin_overview(request: Request):
     with db() as connection:
-        user = authenticate(connection, request)
-        settings = admin_settings()
-        owns_admin_email = settings and user["username"] == settings[0] and connection.execute(
-            "SELECT 1 FROM verified_emails WHERE account=? AND email=?",
-            (user["id"], settings[2]),
-        ).fetchone()
-        if not owns_admin_email:
-            raise HTTPException(403, "Administrator access required.")
+        require_legacy_admin(connection, authenticate(connection, request))
         return {
             "accounts": connection.execute("SELECT count(*) FROM verified_emails").fetchone()[0],
             "profiles": connection.execute("SELECT count(*) FROM profiles").fetchone()[0],
@@ -230,25 +213,30 @@ def admin_overview(request: Request):
 @app.post("/api/admin2223/login")
 def admin_login(payload: AdminCredentials, request: Request, response: Response):
     portal.verify_challenge(db, request, payload.challenge)
-    settings = admin_settings()
-    if not settings or payload.username.strip().casefold() != settings[0]:
+    identity = admin_identity()
+    if not identity or payload.username.strip().casefold() != identity[0]:
         raise HTTPException(401, "Invalid credentials.")
     with db() as connection:
-        token, status = verify_login(connection, settings[0], payload.password,
+        token, status = verify_login(connection, identity[0], payload.password,
                                      request.cookies.get(COOKIE, ""))
         if token:
-            user = connection.execute(
-                "SELECT accounts.id FROM accounts JOIN verified_emails ON verified_emails.account=accounts.id "
-                "WHERE accounts.username=? AND accounts.role='admin' AND verified_emails.email=?",
-                (settings[0], settings[2]),
-            ).fetchone()
-            if not user:
+            user = connection.execute("SELECT id,username,role FROM accounts WHERE username=?", (identity[0],)).fetchone()
+            try:
+                require_legacy_admin(connection, user)
+            except HTTPException:
                 connection.execute("DELETE FROM sessions WHERE digest=?", (session_digest(token),))
                 token = None
     if not token:
-        raise HTTPException(status if status == 429 else 401, "Sign-in limit reached." if status == 429 else "Invalid credentials.")
+        raise HTTPException(status if status == 429 else 401,
+                            "Sign-in limit reached." if status == 429 else "Invalid credentials.")
     portal.set_session(response, token)
     return {"signed_in": True}
+
+
+@app.get("/api/auth/me")
+def whoami(request: Request):
+    with db() as connection:
+        return dict(authenticate(connection, request))
 
 
 @app.post("/api/auth/logout")
@@ -265,6 +253,8 @@ def logout(request: Request, response: Response):
 app.include_router(auth.router(db))
 app.include_router(profile.router(db))
 app.include_router(activity.router(db))
+app.include_router(rsvp.router(db))
+app.include_router(session_chat.router(db))
 app.include_router(tickets.router(db))
 app.include_router(community.router(db))
 

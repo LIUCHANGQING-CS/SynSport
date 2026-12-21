@@ -4,11 +4,11 @@ import secrets
 import time
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from backend.accounts import auth_portal as portal
-from backend.accounts.security import audit, authenticate, password_hash, session_digest
+from backend.accounts.security import COOKIE, audit, authenticate, issue_session, password_hash, session_digest
 
 STUDENT_DOMAIN = "graduate.utm.my"
 TOKEN_SECONDS = 1800
@@ -25,7 +25,6 @@ CREATE TABLE IF NOT EXISTS signup_links (
 def migrate_signup_links(connection):
     # The earlier schema kept only one link per address. Carry pending links
     # forward in the same transaction as the schema change.
-    connection.execute("BEGIN IMMEDIATE")
     columns = connection.execute("PRAGMA table_info(signup_links)").fetchall()
     if any(column["name"] == "email" and column["pk"] for column in columns):
         connection.execute("ALTER TABLE signup_links RENAME TO signup_links_legacy")
@@ -49,7 +48,8 @@ def require_student(connection, request):
         portal.require_auth_origin(request)
     user = authenticate(connection, request)
     email = connection.execute("SELECT email FROM verified_emails WHERE account=?", (user["id"],)).fetchone()
-    if not email or not is_student(email[0]):
+    local_test_account = (portal.development() and email and email[0] == "123@123.com")
+    if not email or (not is_student(email[0]) and not local_test_account):
         raise HTTPException(403, "A verified UTM student email is required.")
     return user
 
@@ -118,7 +118,7 @@ def router(db):
         return {"accepted": True}
 
     @routes.post("/activate", status_code=201)
-    def activate(payload: Activation, request: Request):
+    def activate(payload: Activation, request: Request, response: Response):
         portal.verify_challenge(db, request, payload.challenge)
         if payload.password != payload.confirm_password:
             raise HTTPException(422, "Passwords do not match.")
@@ -142,6 +142,8 @@ def router(db):
             connection.execute("DELETE FROM signup_links WHERE email=?", (row["email"],))
             audit(connection, account, "account_registered")
             code = connection.execute("SELECT code FROM account_numbers WHERE account_id=?", (account,)).fetchone()[0]
-            return {"registered": True, "account_id": code}
+            session = issue_session(connection, account, request.cookies.get(COOKIE, ""))
+        portal.set_session(response, session)
+        return {"registered": True, "account_id": code, "signed_in": True}
 
     return routes

@@ -8,6 +8,7 @@ from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_v
 
 from .auth import require_student
 from .profile import Skill, Sport
+from .rsvp_match import match_activity
 
 CAMPUS_TIME = ZoneInfo("Asia/Kuala_Lumpur")
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -212,7 +213,10 @@ def router(db):
                 " ORDER BY activity.starts_at, activity.id LIMIT ? OFFSET ?",
                 (*values, limit + 1, offset),
             ).fetchall()
-            return {"activities": [serialize(row, user) for row in results[:limit]], "has_more": len(results) > limit}
+            entries = [serialize(row, user) for row in results[:limit]]
+            for entry in entries:
+                entry["match"] = match_activity(connection, user["id"], entry)
+            return {"activities": entries, "has_more": len(results) > limit}
 
     @routes.post("", status_code=201)
     def create(payload: Activity, request: Request):
@@ -227,6 +231,30 @@ def router(db):
             """, (user["id"], *payload.values())).lastrowid
             return serialize(get_activity(connection, activity), user)
 
+    @routes.get("/my-participation")
+    def my_participation(request: Request, state: Literal["confirmed", "waitlisted"] | None = None):
+        with db() as connection:
+            user = require_student(connection, request)
+            conditions = []
+            if state != "waitlisted":
+                conditions.append("SELECT activity_id, 'confirmed' AS participation FROM participants WHERE account_id=?")
+            if state != "confirmed":
+                conditions.append("SELECT activity_id, 'waitlisted' AS participation FROM activity_waitlist WHERE account_id=?")
+            rows = connection.execute(" UNION ALL ".join(conditions), (user["id"],) * len(conditions)).fetchall()
+            entries = []
+            from .rsvp import status as rsvp_status
+            for row in rows:
+                activity = get_activity(connection, row["activity_id"])
+                if not activity:
+                    continue
+                entry = serialize(activity, user)
+                entry["participation"] = row["participation"]
+                entry["waitlist_position"] = (rsvp_status(connection, row["activity_id"], user["id"])["position"]
+                                              if row["participation"] == "waitlisted" else None)
+                entries.append(entry)
+            entries.sort(key=lambda item: (item["starts_at"], item["id"]))
+            return {"activities": entries}
+
     @routes.get("/{activity_id}")
     def details(activity_id: int, request: Request):
         with db() as connection:
@@ -234,7 +262,9 @@ def router(db):
             activity = get_activity(connection, activity_id)
             if not activity or (activity["status"] != "published" and activity["organizer"] != user["id"]):
                 raise HTTPException(404, "Sports session not found.")
-            return serialize(activity, user)
+            entry = serialize(activity, user)
+            entry["match"] = match_activity(connection, user["id"], entry)
+            return entry
 
     @routes.put("/{activity_id}")
     def edit(activity_id: int, payload: Activity, request: Request):
@@ -253,6 +283,8 @@ def router(db):
                 SET title=?,sport=?,skill=?,starts_at=?,ends_at=?,venue=?,location=?,booking=?,capacity=?,rules=?
                 WHERE id=?
             """, (*payload.values(), activity_id))
+            from .rsvp import promote
+            promote(connection, activity_id)
             return serialize(get_activity(connection, activity_id), user)
 
     @routes.post("/{activity_id}/publish")
@@ -277,6 +309,7 @@ def router(db):
             if activity["status"] == "cancelled":
                 raise HTTPException(409, "This session is already cancelled.")
             connection.execute("UPDATE activities SET status='cancelled' WHERE id=?", (activity_id,))
+            connection.execute("DELETE FROM activity_waitlist WHERE activity_id=?", (activity_id,))
             return serialize(get_activity(connection, activity_id), user)
 
     @routes.get("/{activity_id}/participants")

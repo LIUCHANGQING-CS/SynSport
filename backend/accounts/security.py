@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   digest TEXT PRIMARY KEY, account INTEGER NOT NULL REFERENCES accounts(id),
   expires INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY, actor INTEGER, event TEXT NOT NULL, target TEXT NOT NULL,
   detail TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -38,6 +39,7 @@ BEGIN SELECT RAISE(ABORT,'audit records are append-only'); END;
 CREATE TABLE IF NOT EXISTS login_limits (
   username TEXT PRIMARY KEY, attempts INTEGER NOT NULL, window INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS login_limits_window ON login_limits(window);
 """
 
 
@@ -68,35 +70,56 @@ def audit(db, actor, event, target="", detail=""):
                (actor, event, str(target), detail))
 
 
-def verify_login(db, username: str, password: str, previous="", *, by_email=False):
-    now = int(time.time())
-    db.execute("BEGIN IMMEDIATE")
-    bucket = password_login_bucket(username, by_email)
-    limit = db.execute("SELECT * FROM login_limits WHERE username=?", (bucket,)).fetchone()
-    if limit and limit["window"] > now - 900 and limit["attempts"] >= 8:
-        return None, 429
+def login_account(db, username, by_email):
     if by_email:
-        account = db.execute("""SELECT accounts.* FROM accounts JOIN verified_emails ON verified_emails.account=accounts.id
+        return db.execute("""SELECT accounts.id, accounts.password_hash
+            FROM accounts JOIN verified_emails ON verified_emails.account=accounts.id
             WHERE verified_emails.email=?""", (username,)).fetchone()
-    else:
-        account = db.execute("SELECT * FROM accounts WHERE username=?", (username,)).fetchone()
-    stored = account["password_hash"] if account else dummy_hash
-    legacy = not stored.startswith("$argon2")
-    try:
-        matches = (hmac.compare_digest(legacy_hash(password, stored.split(":")[0]), stored)
-                   if legacy else hasher.verify(stored, password))
-    except (VerificationError, ValueError):
-        matches = False
-    if not account or not matches:
-        db.execute("DELETE FROM login_limits WHERE window<=?", (now - 900,))
-        db.execute("""INSERT INTO login_limits VALUES(?,1,?)
-                      ON CONFLICT(username) DO UPDATE SET attempts=attempts+1""", (bucket, now))
-        audit(db, account["id"] if account else None, "login_failed")
-        return None, 401
-    db.execute("DELETE FROM login_limits WHERE username=?", (bucket,))
-    if legacy or hasher.check_needs_rehash(stored):
-        db.execute("UPDATE accounts SET password_hash=? WHERE id=?", (password_hash(password), account["id"]))
-    return issue_session(db, account["id"], previous), 200
+    return db.execute("SELECT id,password_hash FROM accounts WHERE username=?", (username,)).fetchone()
+
+
+def login_limited(db, bucket, now):
+    return db.execute("""SELECT 1 FROM login_limits
+        WHERE username=? AND window>? AND attempts>=8""", (bucket, now - 900)).fetchone() is not None
+
+
+def verify_login(db, username: str, password: str, previous="", *, by_email=False):
+    bucket = password_login_bucket(username, by_email)
+    # Retry once if another request changes the credential while we verify it.
+    for _ in range(2):
+        if login_limited(db, bucket, int(time.time())):
+            return None, 429
+        account = login_account(db, username, by_email)
+        stored = account["password_hash"] if account else dummy_hash
+        legacy = not stored.startswith("$argon2")
+        try:
+            matches = (hmac.compare_digest(legacy_hash(password, stored.split(":")[0]), stored)
+                       if legacy else hasher.verify(stored, password))
+        except (VerificationError, ValueError):
+            matches = False
+        replacement = None
+        if account and matches and (legacy or hasher.check_needs_rehash(stored)):
+            replacement = password_hash(password)
+
+        db.execute("BEGIN IMMEDIATE")
+        now = int(time.time())
+        if login_limited(db, bucket, now):
+            return None, 429
+        current = login_account(db, username, by_email)
+        if current != account:
+            db.rollback()
+            continue
+        if not current or not matches:
+            db.execute("DELETE FROM login_limits WHERE window<=?", (now - 900,))
+            db.execute("""INSERT INTO login_limits VALUES(?,1,?)
+                          ON CONFLICT(username) DO UPDATE SET attempts=attempts+1""", (bucket, now))
+            audit(db, current["id"] if current else None, "login_failed")
+            return None, 401
+        db.execute("DELETE FROM login_limits WHERE username=?", (bucket,))
+        if replacement:
+            db.execute("UPDATE accounts SET password_hash=? WHERE id=?", (replacement, current["id"]))
+        return issue_session(db, current["id"], previous), 200
+    return None, 401
 
 
 def issue_session(db, account_id, previous="", event="login"):
