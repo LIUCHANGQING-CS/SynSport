@@ -1,4 +1,3 @@
-
 # SynSport
 
 **Find your people. Play your game.**
@@ -17,7 +16,7 @@ Originally developed as the UTM FitMate and Court Buddy project.
 | Section | 01 |
 | Semester | Semester I, 2026/2027 |
 | Supervisor | Assoc. Prof. Dr. Mohd. Yazid bin Idris |
-| Current Phase | Sprint 2 |
+| Current Phase | Sprint 3 |
 
 ## 2. Project Resources
 
@@ -27,6 +26,7 @@ Originally developed as the UTM FitMate and Court Buddy project.
 | GitHub Repository | [Source Code](https://github.com/LIUCHANGQING-CS/SynSport) |
 | Sprint 1 | [Trello Board](https://trello.com/b/RtW8ufVq/sprint-1) |
 | Sprint 2 | [Trello Board](https://trello.com/b/JaH4UuRX/synsport-sprint-2) |
+| Sprint 3 | [Trello Board](https://trello.com/b/bG0fmyKd/synsport-sprint-3) |
 
 ## 3. Team Members and Responsibilities
 
@@ -107,9 +107,11 @@ Subsystem development follows shared frontend, backend, UI/UX, testing and integ
 | Phase | Start Date | End Date | Status |
 |---|---|---|---|
 | Sprint 1 | 2026-11-16 | 2026-11-29 | Completed |
-| Sprint 2 | 2026-12-07 | 2026-12-20 | In Progress |
-| Sprint 3 | 2026-12-21 | 2027-01-03 | Planned |
+| Sprint 2 | 2026-12-07 | 2026-12-20 | Pending Final Review |
+| Sprint 3 | 2026-12-21 | 2027-01-03 | In Progress |
 | Integration | 2027-01-04 | 2027-01-10 | Planned |
+
+Formal Sprint 3 feature development begins on 23 December 2026 within the scheduled Sprint 3 period.
 
 ## 7. Product Backlog
 
@@ -119,10 +121,12 @@ Subsystem development follows shared frontend, backend, UI/UX, testing and integ
 | PB02 | Sports Profile & Availability | 1 | 1 | Completed |
 | PB03 | Session Creation & Management | 1 | 1 | Completed |
 | PB04 | Session Discovery & Filtering | 1 | 1 | Completed |
-| PB05 | Matching, RSVP & Waitlist | 2 | 1 | Planned |
-| PB06 | Session Group Chat | 2 | 1 | Planned |
-| PB07 | Attendance & Participation History | 3 | 2 | Planned |
-| PB08 | Achievements, Reliability & Reporting | 3 | 2 | Planned |
+| PB05 | Matching, RSVP & Waitlist | 2 | 1 | Pending Final Review |
+| PB06 | Session Group Chat | 2 | 1 | Pending Final Review |
+| PB07 | Attendance & Participation History | 3 | 2 | In Progress |
+| PB08 | Achievements, Reliability & Reporting | 3 | 2 | In Progress |
+
+Product Backlog numbering and priorities follow the original Project Proposal.
 
 ## 8. Sprint 2 Development Scope
 
@@ -157,7 +161,7 @@ Subsystem development follows shared frontend, backend, UI/UX, testing and integ
 
 Detailed requirements, use cases, acceptance criteria and task checklists are maintained in the [Sprint 2 Trello Board](https://trello.com/b/JaH4UuRX/synsport-sprint-2).
 
-### Development Schedule
+### Sprint 2 Development Schedule
 
 | Date | Planned Activity |
 |---|---|
@@ -172,7 +176,153 @@ Formal Sprint 2 feature implementation was scheduled to begin on 15 December 202
 
 The nine empty files identified in the 14 December contribution report were development placeholders intended for implementation or removal according to actual requirements.
 
-## 9. Technology Stack
+## 9. Sprint 3 Development Scope
+
+**Sprint Goal:** Complete the sports participation lifecycle through attendance tracking, participation history, achievements, reliability and reporting, while improving overall system quality.
+
+**Development Start:** 23 December 2026
+
+**Target Completion:** 3 January 2027
+
+**Agile Board:** [SynSport Sprint 3](https://trello.com/b/bG0fmyKd/synsport-sprint-3)
+
+### PB07 — Attendance & Participation History
+
+- Organizer-based attendance management.
+- Attendance recording for confirmed participants.
+- Session completion and activity status management.
+- Attendance and absence records.
+- Personal participation history.
+- Completed activity records and participation statistics.
+- Attendance data validation and persistence.
+- Organizer authorization and participant privacy.
+- Integration with existing session and RSVP modules.
+
+### PB07 Acceptance Criteria
+
+- Authorized organizers can record attendance.
+- Unauthorized users cannot modify attendance records.
+- Attendance records correspond to valid sessions and participants.
+- Duplicate attendance records are prevented.
+- Participants can view their completed activity history.
+- Participation statistics reflect actual attendance records.
+
+### PB08 — Achievements, Reliability & Reporting
+
+- Attendance-based achievement rules.
+- Participation milestones and achievement progress.
+- Automatic achievement evaluation based on eligible records.
+- Duplicate achievement prevention.
+- Participation and cancellation records.
+- Activity feedback and user reporting.
+- Reporting of repeated cancellations and inappropriate behaviour.
+- Restricted access to report information.
+- Integration with attendance, activity history and user profiles.
+
+### PB08 Acceptance Criteria
+
+- Achievements follow defined attendance and participation rules.
+- Users can view their achievements and milestone progress.
+- Achievement records are not duplicated.
+- Users can submit valid feedback and reports.
+- Report information is accessible only to authorized users.
+- Achievement and reliability records remain consistent with underlying activity data.
+
+### Sprint 3 Task Assignment
+
+| Member | Assigned Deliverables |
+|---|---|
+| Liu Changqing | Requirements, achievement rules, architecture, integration, deployment, persistence verification and report coordination |
+| Liu Changlin | Attendance management, activity history, statistics, achievements, feedback and reporting interfaces |
+| Li Weiheng | Attendance APIs, database design, achievement logic, reliability records, reporting APIs and access control |
+| Huang Xinyi | UI/UX designs, automated tests, attendance tests, achievement tests, permission tests and regression testing |
+
+### Sprint 3 Development Schedule
+
+| Date | Planned Activity |
+|---|---|
+| 2026-12-23 | Sprint planning, requirements review and existing implementation audit |
+| 2026-12-24 | Use cases, architecture, UI/UX and database design |
+| 2026-12-25 – 2026-12-26 | Attendance management and session completion |
+| 2026-12-27 | Participation history and statistics |
+| 2026-12-28 – 2026-12-29 | Achievements and milestone development |
+| 2026-12-30 | Reliability, feedback and reporting |
+| 2026-12-31 | Frontend and backend integration |
+| 2027-01-01 | Functional, automated and regression testing |
+| 2027-01-02 | Defect resolution, security and deployment verification |
+| 2027-01-03 | Sprint review, final testing and documentation |
+
+### Sprint 3 Agile Board
+
+Detailed requirements, use cases, acceptance criteria, task assignments and development checklists are maintained in the [Sprint 3 Trello Board](https://trello.com/b/bG0fmyKd/synsport-sprint-3).
+
+The planned board structure follows the existing project management approach.
+
+| List | Scope | Planned Cards |
+|---|---|---|
+| PB07 | Attendance & Participation History | 8 |
+| PB08 | Achievements, Reliability & Reporting | 8 |
+| Sprint Management | Coordination, integration and documentation | 7 |
+| Total | Sprint 3 Deliverables | 23 |
+
+#### PB07 & PB08 Task Structure
+
+Each Product Backlog contains the following planned tasks:
+
+| Task | Primary Owner |
+|---|---|
+| Module Overview | Liu Changqing |
+| Requirements & Use Case | Liu Changqing |
+| UI Design | Huang Xinyi |
+| Frontend Implementation | Liu Changlin |
+| Backend Implementation | Li Weiheng |
+| Data Design | Li Weiheng |
+| Test Cases | Huang Xinyi |
+| Integration & Review | Liu Changqing |
+
+#### Sprint Management Task Structure
+
+| Task | Primary Owner |
+|---|---|
+| Module Overview | Liu Changqing |
+| Sprint Goal & Scope | Liu Changqing |
+| Agile Tracker | Liu Changqing |
+| Application Use Case Diagram | Liu Changqing |
+| Architecture Design | Liu Changqing |
+| GitHub Index Table Review | All Members |
+| Sprint Review & Report | All Members |
+
+### Existing Feature Improvements
+
+Sprint 3 also includes maintenance and improvement of existing modules:
+
+- Regression testing of PB01–PB06.
+- Existing defect resolution and retesting.
+- Frontend and backend consistency improvements.
+- Database persistence and backup verification.
+- Authentication, authorization and privacy review.
+- Production deployment and system stability verification.
+
+Existing implementations will be reviewed before further development to avoid unnecessary duplication.
+
+## 10. Final Integration
+
+**Scheduled Period:** 4 January 2027 – 10 January 2027
+
+- Complete integration of PB01–PB08.
+- End-to-end application testing.
+- Cross-subsystem data consistency verification.
+- Security and access control review.
+- Database backup and recovery verification.
+- Performance and usability improvements.
+- Critical defect resolution.
+- Final production deployment verification.
+- Technical documentation and project report completion.
+- Final demonstration preparation.
+
+Final Integration focuses on system quality and delivery rather than introducing unrelated features.
+
+## 11. Technology Stack
 
 | Layer | Technology |
 |---|---|
@@ -184,7 +334,7 @@ The nine empty files identified in the 14 December contribution report were deve
 | Deployment | Docker, Coolify, Linux |
 | Collaboration | GitHub, Trello |
 
-## 10. Repository Structure and Ownership
+## 12. Repository Structure and Ownership
 
 | Path | Responsibility | Primary Owner |
 |---|---|---|
@@ -203,7 +353,7 @@ Primary ownership defines responsibility rather than exclusive access. Cross-dir
 
 Production credentials, local environment files and user databases must not be committed.
 
-## 11. Contribution Tracking
+## 13. Contribution Tracking
 
 Individual contributions are tracked through Git author identities, commits, source files, pull requests, Trello activities, testing records and technical documentation.
 
@@ -213,7 +363,7 @@ Each contribution should correspond to an actual development, testing or documen
 
 Format: `type(scope): description`
 
-Examples:
+#### Sprint 2 Examples
 
 - `feat(matching): implement compatibility ranking`
 - `feat(rsvp): implement participation requests`
@@ -221,7 +371,23 @@ Examples:
 - `fix(waitlist): prevent duplicate participation`
 - `test(rsvp): add capacity and permission tests`
 - `test(chat): verify participant access control`
-- `docs(testing): update sprint 2 test results`
+- `docs(sprint2): update sprint 2 test results`
+
+#### Sprint 3 Examples
+
+- `feat(attendance): implement attendance management`
+- `feat(session): implement session completion`
+- `feat(history): display completed activities`
+- `feat(statistics): calculate participation statistics`
+- `feat(achievement): implement milestone evaluation`
+- `feat(reporting): implement user reporting`
+- `fix(achievement): prevent duplicate achievement records`
+- `test(attendance): verify organizer permissions`
+- `test(achievement): validate attendance-based milestones`
+- `test(reporting): verify report access control`
+- `test(regression): verify existing sprint modules`
+- `fix(database): improve data persistence`
+- `docs(sprint3): update requirements and test results`
 - `build(docker): update deployment configuration`
 
 ### Commit Quality
@@ -232,21 +398,51 @@ Examples:
 - Maintain traceability between Trello tasks and GitHub contributions.
 - Review and test changes before integration.
 - Keep credentials and sensitive data outside version control.
+- Preserve existing contributor history.
+- Record actual implementation and testing progress.
 
-## 12. Definition of Done
+### Contribution Attribution
+
+Contributions should be evaluated according to actual work performed, including:
+
+- Frontend implementation.
+- Backend implementation.
+- Database design and management.
+- UI/UX design.
+- Automated and functional testing.
+- Defect resolution.
+- System architecture and integration.
+- Infrastructure and deployment.
+- Technical documentation and project coordination.
+
+Contributor aliases listed in Section 4 should be associated with their corresponding student identities.
+
+## 14. Definition of Done
 
 - Functional requirements and acceptance criteria satisfied.
 - Frontend and backend components integrated.
 - Relevant functional and automated tests completed.
 - Critical defects resolved and retested.
+- Data persistence and access control verified.
+- Existing functionality remains operational.
 - Source code committed under the correct contributor identity.
 - Technical documentation and Trello status updated.
 - Deployment verified where applicable.
 
 ---
 
-**Current Sprint: Sprint 2**
+**Current Sprint:** Sprint 3
 
-**Last Updated: 2026-12-16**
+**Product Backlog:** PB07 & PB08
 
-**SynSport — Less planning, more playing.**
+**Development Start:** 23 December 2026
+
+**Target Completion:** 3 January 2027
+
+**Sprint Board:** [SynSport Sprint 3](https://trello.com/b/bG0fmyKd/synsport-sprint-3)
+
+**Next Phase:** Final Integration
+
+---
+
+**SynSport — Less planning. More playing.**
