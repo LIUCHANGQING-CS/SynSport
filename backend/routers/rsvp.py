@@ -1,4 +1,3 @@
-"""Atomic enrollment and FIFO waitlist for sports activities."""
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Request
@@ -17,7 +16,6 @@ CREATE TABLE IF NOT EXISTS activity_waitlist (
 CREATE INDEX IF NOT EXISTS activity_waitlist_order ON activity_waitlist(activity_id, id);
 """
 
-
 def status(connection, activity_id, account_id):
     if connection.execute("SELECT 1 FROM participants WHERE activity_id=? AND account_id=?", (activity_id, account_id)).fetchone():
         return {"status": "confirmed", "position": None}
@@ -26,7 +24,6 @@ def status(connection, activity_id, account_id):
         position = connection.execute("SELECT count(*) FROM activity_waitlist WHERE activity_id=? AND id<=?", (activity_id, row["id"])).fetchone()[0]
         return {"status": "waitlisted", "position": position}
     return {"status": "none", "position": None}
-
 
 def promote(connection, activity_id):
     activity = get_activity(connection, activity_id)
@@ -39,7 +36,6 @@ def promote(connection, activity_id):
         connection.execute("INSERT INTO participants(activity_id,account_id) VALUES(?,?)", (activity_id, next_member["account_id"]))
         connection.execute("DELETE FROM activity_waitlist WHERE id=?", (next_member["id"],))
         activity = get_activity(connection, activity_id)
-
 
 def router(db):
     routes = APIRouter(prefix="/api/sports/activities", tags=["Sports RSVP"])

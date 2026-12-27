@@ -1,4 +1,3 @@
-"""Research identities, opaque sessions and project-scoped roles."""
 import hashlib
 import hmac
 import secrets
@@ -42,33 +41,26 @@ CREATE TABLE IF NOT EXISTS login_limits (
 CREATE INDEX IF NOT EXISTS login_limits_window ON login_limits(window);
 """
 
-
 hasher = PasswordHasher()
 dummy_hash = hasher.hash(secrets.token_urlsafe(32))
 
-
 def password_hash(password: str) -> str:
     return hasher.hash(password)
-
 
 def legacy_hash(password: str, salt: str) -> str:
     digest = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=32768,
                             r=8, p=1, maxmem=64 * 1024**2).hex()
     return f"{salt}:{digest}"
 
-
 def session_digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
-
 
 def password_login_bucket(identifier, by_email):
     return session_digest(("email:" if by_email else "username:") + identifier)
 
-
 def audit(db, actor, event, target="", detail=""):
     db.execute("INSERT INTO audit(actor,event,target,detail) VALUES(?,?,?,?)",
                (actor, event, str(target), detail))
-
 
 def login_account(db, username, by_email):
     if by_email:
@@ -77,15 +69,12 @@ def login_account(db, username, by_email):
             WHERE verified_emails.email=?""", (username,)).fetchone()
     return db.execute("SELECT id,password_hash FROM accounts WHERE username=?", (username,)).fetchone()
 
-
 def login_limited(db, bucket, now):
     return db.execute("""SELECT 1 FROM login_limits
         WHERE username=? AND window>? AND attempts>=8""", (bucket, now - 900)).fetchone() is not None
 
-
 def verify_login(db, username: str, password: str, previous="", *, by_email=False):
     bucket = password_login_bucket(username, by_email)
-    # Retry once if another request changes the credential while we verify it.
     for _ in range(2):
         if login_limited(db, bucket, int(time.time())):
             return None, 429
@@ -121,7 +110,6 @@ def verify_login(db, username: str, password: str, previous="", *, by_email=Fals
         return issue_session(db, current["id"], previous), 200
     return None, 401
 
-
 def issue_session(db, account_id, previous="", event="login"):
     now = int(time.time())
     db.execute("DELETE FROM sessions WHERE expires<=? OR digest=?", (now, session_digest(previous)))
@@ -129,7 +117,6 @@ def issue_session(db, account_id, previous="", event="login"):
     db.execute("INSERT INTO sessions VALUES(?,?,?)", (session_digest(token), account_id, now + SESSION_SECONDS))
     audit(db, account_id, event)
     return token
-
 
 def authenticate(db, request: Request):
     if request.method not in {"GET", "HEAD", "OPTIONS"} and request.headers.get("X-SynSport-Request") != "1":
@@ -143,10 +130,3 @@ def authenticate(db, request: Request):
     if not row:
         raise HTTPException(401, "Sign in to continue.")
     return row
-
-
-def project_access(db, user, project_id):
-    project = db.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
-    if not project or (user["role"] != "admin" and project["owner"] != user["id"]):
-        raise HTTPException(404, "Research project not found.")
-    return project

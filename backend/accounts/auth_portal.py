@@ -1,6 +1,6 @@
-"""Authentication providers and one-time transactions for SynSport."""
 import hmac
 import json
+import logging
 import os
 import secrets
 import smtplib
@@ -35,26 +35,20 @@ TEST_SITE_KEYS = {"1x00000000000000000000AA", "2x00000000000000000000AB", "3x000
 TEST_SECRET_KEYS = {"1x0000000000000000000000000000000AA",
                     "2x0000000000000000000000000000000AA", "3x0000000000000000000000000000000AA"}
 
-
 def env(key):
     return os.getenv("SYNSPORT_" + key, "").strip()
-
 
 def origin():
     return env("APP_ORIGIN").rstrip("/")
 
-
 def development():
     return env("ENV") == "development" and urlsplit(origin()).hostname in {"localhost", "127.0.0.1", "::1"}
-
 
 def local_challenge_bypass():
     return development() and env("DEV_BYPASS_CHALLENGE") == "1"
 
-
 def secure_cookie():
     return not development() or origin().startswith("https://")
-
 
 def provider_config():
     try:
@@ -74,11 +68,9 @@ def provider_config():
     reset = bool((enabled or bypass) and all(env(key) for key in ("SMTP_HOST", "SMTP_FROM", "SMTP_USERNAME", "SMTP_PASSWORD")))
     return {"site_key": site if enabled and not bypass else "", "reset": reset, "registration": reset, "challenge_bypass": bypass}
 
-
 def require_auth_origin(request):
     if request.headers.get("X-SynSport-Request") != "1" or request.headers.get("origin") != origin():
         raise HTTPException(403, "Request origin could not be verified.")
-
 
 def throttle(db, request, purpose, limit=25):
     now = int(time.time())
@@ -93,12 +85,10 @@ def throttle(db, request, purpose, limit=25):
     if attempts > limit:
         raise HTTPException(429, "Too many requests. Try again in a few minutes.")
 
-
 def provider_post(url, fields):
     request = OutboundRequest(url, urlencode(fields).encode(), {"Accept": "application/json"})
     with urlopen(request, timeout=8) as response:
         return json.loads(response.read(65536))
-
 
 def verify_challenge(db, request, token):
     config = provider_config()
@@ -111,7 +101,6 @@ def verify_challenge(db, request, token):
     if not token:
         raise HTTPException(422, "Complete the security verification.")
     test_widget = development() and env("TURNSTILE_SITE_KEY") in TEST_SITE_KEYS
-    # Official dummy widgets emit a fixed token. Production tokens always use the replay ledger.
     if not test_widget:
         now = int(time.time())
         with db() as connection:
@@ -130,11 +119,9 @@ def verify_challenge(db, request, token):
     if not isinstance(result, dict) or result.get("success") is not True or (result.get("hostname"), result.get("action")) != expected:
         raise HTTPException(422, "Security verification failed or expired. Try again.")
 
-
 def set_session(response, token):
     response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True,
                         samesite="lax", secure=secure_cookie())
-
 
 def issue_link(connection, purpose, email, account=None):
     token = secrets.token_urlsafe(32)
@@ -146,11 +133,9 @@ def issue_link(connection, purpose, email, account=None):
                        (session_digest(token), purpose, email, account, now + 1800))
     return token
 
-
 def consume_link(connection, token, purpose):
     return connection.execute("""DELETE FROM auth_links WHERE digest=? AND purpose=? AND expires>?
         RETURNING email,account""", (session_digest(token), purpose, int(time.time()))).fetchone()
-
 
 def send_registration(email, token):
     send_mail(email, "Verify your SynSport student email",
@@ -158,20 +143,16 @@ def send_registration(email, token):
               + origin() + "/register#verify=" + token
               + "\n\nIf you did not request this, you can ignore this email.")
 
-
 def send_reset(email, token):
     send_mail(email, "Reset your SynSport password",
               "Use this link within 30 minutes to reset your password.\n\n"
               + origin() + "/login#reset=" + token
               + "\n\nIf you did not request this, you can ignore this email.")
 
-
 class MailDeliveryError(Exception):
-    """The SMTP server did not accept an authentication email."""
-
+    pass
 
 def send_mail(email, subject, body):
-    import logging
     logger = logging.getLogger("uvicorn.error")
     message = EmailMessage()
     message["From"], message["To"] = env("SMTP_FROM"), email

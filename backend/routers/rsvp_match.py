@@ -1,10 +1,8 @@
-"""Explainable activity recommendations based on the member's own profile."""
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 CAMPUS = ZoneInfo("Asia/Kuala_Lumpur")
 SKILL_ORDER = {"beginner": 0, "intermediate": 1, "advanced": 2}
-
 
 def match_activity(connection, account_id, activity):
     reasons = []

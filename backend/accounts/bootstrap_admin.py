@@ -1,4 +1,3 @@
-"""Provision the administrator identity controlled by deployment configuration."""
 import os
 import re
 import secrets
@@ -14,10 +13,8 @@ CREATE TABLE IF NOT EXISTS deployment_administrator (
 );
 """
 
-
 def is_managed(connection, account):
     return connection.execute("SELECT 1 FROM deployment_administrator WHERE account=?", (account,)).fetchone() is not None
-
 
 def sync(connection):
     email = os.getenv("SYNSPORT_ADMIN_EMAIL", "").strip().casefold()

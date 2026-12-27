@@ -1,4 +1,3 @@
-"""Sports session lifecycle, roster access and indexed discovery."""
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
@@ -43,7 +42,6 @@ WHEN NEW.capacity < (SELECT count(*) FROM participants WHERE activity_id=OLD.id)
 BEGIN SELECT RAISE(ABORT,'Sports session capacity below roster size'); END;
 """
 
-
 class Activity(BaseModel):
     title: ShortText
     sport: Sport
@@ -68,10 +66,8 @@ class Activity(BaseModel):
             self.venue, self.location, self.booking, self.capacity, self.rules,
         )
 
-
 class Cancellation(BaseModel):
     confirm: Literal[True]
-
 
 SELECT = """
 SELECT activity.*, organizer.code AS organizer_code,
@@ -79,7 +75,6 @@ SELECT activity.*, organizer.code AS organizer_code,
 FROM activities activity
 JOIN account_numbers organizer ON organizer.account_id=activity.organizer
 """
-
 
 def serialize(row, user):
     result = dict(row)
@@ -89,10 +84,8 @@ def serialize(row, user):
     result["places"] = max(result["capacity"] - result["participant_count"], 0)
     return result
 
-
 def get_activity(connection, activity_id):
     return connection.execute(SELECT + " WHERE activity.id=?", (activity_id,)).fetchone()
-
 
 def require_owner(connection, activity_id, user):
     activity = get_activity(connection, activity_id)
@@ -100,10 +93,29 @@ def require_owner(connection, activity_id, user):
         raise HTTPException(404, "Sports session not found.")
     return activity
 
+def find_conflicts(connection, account_id, starts_at, ends_at, exclude_id):
+    rows = connection.execute("""
+        SELECT DISTINCT a.id, a.title, a.starts_at, a.ends_at,
+               CASE WHEN a.organizer=? THEN 'organizer' ELSE 'participant' END AS relation
+        FROM activities a
+        LEFT JOIN participants p ON p.activity_id=a.id AND p.account_id=?
+        WHERE a.status='published' AND a.id<>? AND (a.organizer=? OR p.account_id=?)
+          AND a.starts_at<? AND a.ends_at>?
+        ORDER BY a.starts_at, a.id
+    """, (account_id, account_id, exclude_id, account_id, account_id, ends_at, starts_at)).fetchall()
+    return [
+        {
+            "id": row["id"],
+            "title": row["title"],
+            "starts_at": datetime.fromtimestamp(row["starts_at"], timezone.utc).isoformat(),
+            "ends_at": datetime.fromtimestamp(row["ends_at"], timezone.utc).isoformat(),
+            "relation": row["relation"],
+        }
+        for row in rows
+    ]
 
 def timestamp_at_day(day):
     return int(datetime.combine(day, time.min, CAMPUS_TIME).timestamp())
-
 
 def router(db):
     routes = APIRouter(prefix="/api/sports/activities", tags=["Sports sessions"])
@@ -116,7 +128,6 @@ def router(db):
         day: date | None = None,
         limit: Annotated[int, Query(ge=1, le=24)] = 6,
     ):
-        """Read-only, public summary of upcoming published sessions."""
         if day == date.max:
             raise HTTPException(422, "Choose a date before 31 December 9999.")
         conditions = ["status='published'", "starts_at>=?"]
@@ -162,6 +173,7 @@ def router(db):
         before: AwareDatetime | None = None,
         time_from: time | None = None,
         time_until: time | None = None,
+        sort: Literal["asc", "desc", "match"] = "asc",
         limit: Annotated[int, Query(ge=1, le=100)] = 30,
         offset: Annotated[int, Query(ge=0, le=100000)] = 0,
     ):
@@ -208,15 +220,65 @@ def router(db):
             if upper_bounds:
                 conditions.append("activity.starts_at<?")
                 values.append(min(upper_bounds))
-            results = connection.execute(
-                SELECT + " WHERE " + " AND ".join(conditions) +
-                " ORDER BY activity.starts_at, activity.id LIMIT ? OFFSET ?",
-                (*values, limit + 1, offset),
-            ).fetchall()
-            entries = [serialize(row, user) for row in results[:limit]]
-            for entry in entries:
-                entry["match"] = match_activity(connection, user["id"], entry)
-            return {"activities": entries, "has_more": len(results) > limit}
+            sql_sort = "asc" if sort == "match" else sort
+            if sort == "match":
+                results = connection.execute(
+                    SELECT + " WHERE " + " AND ".join(conditions) +
+                    " ORDER BY activity.starts_at ASC, activity.id ASC LIMIT 500",
+                    values,
+                ).fetchall()
+                all_entries = [serialize(row, user) for row in results]
+                for entry in all_entries:
+                    entry["match"] = match_activity(connection, user["id"], entry)
+                all_entries.sort(key=lambda item: (-item["match"]["score"], item["starts_at"], item["id"]))
+                has_more = len(all_entries) > offset + limit
+                entries = all_entries[offset:offset + limit]
+            else:
+                results = connection.execute(
+                    SELECT + " WHERE " + " AND ".join(conditions) +
+                    f" ORDER BY activity.starts_at {sql_sort}, activity.id {sql_sort} LIMIT ? OFFSET ?",
+                    (*values, limit + 1, offset),
+                ).fetchall()
+                has_more = len(results) > limit
+                entries = [serialize(row, user) for row in results[:limit]]
+                for entry in entries:
+                    entry["match"] = match_activity(connection, user["id"], entry)
+            if not mine and entries:
+                activity_ids = [entry["id"] for entry in entries]
+                placeholders = ",".join("?" * len(activity_ids))
+                confirmed_ids = {
+                    row[0] for row in connection.execute(
+                        f"SELECT activity_id FROM participants WHERE account_id=? AND activity_id IN ({placeholders})",
+                        (user["id"], *activity_ids),
+                    ).fetchall()
+                }
+                waitlisted_ids = {
+                    row[0] for row in connection.execute(
+                        f"SELECT activity_id FROM activity_waitlist WHERE account_id=? AND activity_id IN ({placeholders})",
+                        (user["id"], *activity_ids),
+                    ).fetchall()
+                }
+                attendance_map = {
+                    row["activity_id"]: row["status"]
+                    for row in connection.execute(
+                        f"SELECT activity_id, status, dispute_status FROM attendance_records "
+                        f"WHERE account_id=? AND activity_id IN ({placeholders})",
+                        (user["id"], *activity_ids),
+                    ).fetchall()
+                    if row["dispute_status"] != "open"
+                }
+                for entry in entries:
+                    aid = entry["id"]
+                    if entry["owned"]:
+                        entry["participation"] = "organizer"
+                    elif aid in confirmed_ids:
+                        entry["participation"] = "confirmed"
+                    elif aid in waitlisted_ids:
+                        entry["participation"] = "waitlisted"
+                    else:
+                        entry["participation"] = "none"
+                    entry["attendance"] = attendance_map.get(aid)
+            return {"activities": entries, "has_more": has_more}
 
     @routes.post("", status_code=201)
     def create(payload: Activity, request: Request):
@@ -237,9 +299,9 @@ def router(db):
             user = require_student(connection, request)
             conditions = []
             if state != "waitlisted":
-                conditions.append("SELECT activity_id, 'confirmed' AS participation FROM participants WHERE account_id=?")
+                conditions.append("SELECT activity_id, 'confirmed' AS participation, NULL AS joined_at FROM participants WHERE account_id=?")
             if state != "confirmed":
-                conditions.append("SELECT activity_id, 'waitlisted' AS participation FROM activity_waitlist WHERE account_id=?")
+                conditions.append("SELECT activity_id, 'waitlisted' AS participation, joined_at FROM activity_waitlist WHERE account_id=?")
             rows = connection.execute(" UNION ALL ".join(conditions), (user["id"],) * len(conditions)).fetchall()
             entries = []
             from .rsvp import status as rsvp_status
@@ -249,6 +311,7 @@ def router(db):
                     continue
                 entry = serialize(activity, user)
                 entry["participation"] = row["participation"]
+                entry["joined_at"] = datetime.fromtimestamp(row["joined_at"], timezone.utc).isoformat() if row["joined_at"] else None
                 entry["waitlist_position"] = (rsvp_status(connection, row["activity_id"], user["id"])["position"]
                                               if row["participation"] == "waitlisted" else None)
                 entries.append(entry)
@@ -264,6 +327,7 @@ def router(db):
                 raise HTTPException(404, "Sports session not found.")
             entry = serialize(activity, user)
             entry["match"] = match_activity(connection, user["id"], entry)
+            entry["conflicts"] = find_conflicts(connection, user["id"], activity["starts_at"], activity["ends_at"], activity["id"])
             return entry
 
     @routes.put("/{activity_id}")
@@ -283,6 +347,15 @@ def router(db):
                 SET title=?,sport=?,skill=?,starts_at=?,ends_at=?,venue=?,location=?,booking=?,capacity=?,rules=?
                 WHERE id=?
             """, (*payload.values(), activity_id))
+            if activity["status"] == "published" and (int(payload.starts_at.timestamp()) != activity["starts_at"]
+                    or int(payload.ends_at.timestamp()) != activity["ends_at"] or payload.venue != activity["venue"]
+                    or payload.location != activity["location"]):
+                from .community import alert
+                members = connection.execute("SELECT account_id FROM participants WHERE activity_id=? UNION SELECT account_id FROM activity_waitlist WHERE activity_id=?",
+                                             (activity_id, activity_id)).fetchall()
+                for member in members:
+                    alert(connection, member[0], "session-update", f"Schedule updated for {payload.title}.",
+                          "/sports?view=discover&activity=" + str(activity_id))
             from .rsvp import promote
             promote(connection, activity_id)
             return serialize(get_activity(connection, activity_id), user)
@@ -309,6 +382,12 @@ def router(db):
             if activity["status"] == "cancelled":
                 raise HTTPException(409, "This session is already cancelled.")
             connection.execute("UPDATE activities SET status='cancelled' WHERE id=?", (activity_id,))
+            from .community import alert
+            members = connection.execute("SELECT account_id FROM participants WHERE activity_id=? UNION SELECT account_id FROM activity_waitlist WHERE activity_id=?",
+                                         (activity_id, activity_id)).fetchall()
+            for member in members:
+                alert(connection, member[0], "session-cancelled", f"Session cancelled: {activity['title']}.",
+                      "/sports?view=discover")
             connection.execute("DELETE FROM activity_waitlist WHERE activity_id=?", (activity_id,))
             return serialize(get_activity(connection, activity_id), user)
 

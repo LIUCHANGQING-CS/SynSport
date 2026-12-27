@@ -1,4 +1,3 @@
-"""Single-use UTM student email activation."""
 import re
 import secrets
 import time
@@ -21,10 +20,7 @@ CREATE TABLE IF NOT EXISTS signup_links (
 );
 """
 
-
 def migrate_signup_links(connection):
-    # The earlier schema kept only one link per address. Carry pending links
-    # forward in the same transaction as the schema change.
     columns = connection.execute("PRAGMA table_info(signup_links)").fetchall()
     if any(column["name"] == "email" and column["pk"] for column in columns):
         connection.execute("ALTER TABLE signup_links RENAME TO signup_links_legacy")
@@ -35,13 +31,11 @@ def migrate_signup_links(connection):
     connection.execute("CREATE INDEX IF NOT EXISTS signup_links_email_expiry ON signup_links(email,expires)")
     connection.execute("CREATE INDEX IF NOT EXISTS signup_links_expiry ON signup_links(expires)")
 
-
 def is_student(email):
     if not isinstance(email, str):
         return False
     username, _, domain = email.casefold().rpartition("@")
     return domain == STUDENT_DOMAIN and re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", username) is not None
-
 
 def require_student(connection, request):
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
@@ -53,10 +47,8 @@ def require_student(connection, request):
         raise HTTPException(403, "A verified UTM student email is required.")
     return user
 
-
 class Challenge(BaseModel):
     challenge: str = Field(default="", max_length=2048)
-
 
 class RegistrationRequest(Challenge):
     email: Annotated[str, StringConstraints(
@@ -70,16 +62,13 @@ class RegistrationRequest(Challenge):
             raise ValueError(f"Use your UTM student email (@{STUDENT_DOMAIN}).")
         return value.casefold()
 
-
 class Activation(Challenge):
     token: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
     password: str = Field(min_length=12, max_length=256)
     confirm_password: str = Field(min_length=12, max_length=256)
 
-
 def registered(connection, email):
     return connection.execute("SELECT 1 FROM verified_emails WHERE email=?", (email,)).fetchone() is not None
-
 
 def router(db):
     routes = APIRouter(prefix="/api/auth/register", tags=["Student registration"])

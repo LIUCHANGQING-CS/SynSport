@@ -1,11 +1,9 @@
-"""Fail-closed storage checks and explicit provisioning for Docker."""
 import os
 from pathlib import Path
 import sys
 
 DATA_DIRECTORY = Path("/app/data")
 DATABASE_FILE = DATA_DIRECTORY / "synsport.sqlite3"
-
 
 def require_persistent_storage(database):
     if database != DATABASE_FILE or database.parent.resolve() != DATA_DIRECTORY:
@@ -20,7 +18,6 @@ def require_persistent_storage(database):
         if path.is_symlink() or (path.exists() and not path.is_file()):
             raise RuntimeError(f"Unexpected SQLite storage entry: {path.name}.")
 
-
 def provision():
     from backend.app import database, initialize_database
 
@@ -28,11 +25,9 @@ def provision():
     for path in (database.with_suffix(".sqlite3-wal"), database.with_suffix(".sqlite3-shm")):
         if path.exists():
             raise RuntimeError(f"Found {path.name}; investigate or restore the matching database first.")
-    # O_EXCL also rejects an existing zero-byte file and concurrent provisioning.
     fd = os.open(database, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     os.close(fd)
     initialize_database(provisioning=True)
-
 
 if __name__ == "__main__":
     if sys.argv[1:] != ["initialize"]:

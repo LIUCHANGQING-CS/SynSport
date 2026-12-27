@@ -1,4 +1,3 @@
-"""Sports profile preferences, optional contact details, and privacy."""
 import base64
 import binascii
 import io
@@ -47,11 +46,9 @@ CREATE TABLE IF NOT EXISTS profile_avatars (
 );
 """
 
-
 class Preference(BaseModel):
     sport: Sport
     skill: Skill
-
 
 class Availability(BaseModel):
     weekday: int = Field(ge=0, le=6)
@@ -65,7 +62,6 @@ class Availability(BaseModel):
         if self.end <= self.start:
             raise ValueError("End time must be after start time.")
         return self
-
 
 class Profile(BaseModel):
     display_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
@@ -97,7 +93,6 @@ class Profile(BaseModel):
                 raise ValueError("Availability slots on the same day cannot overlap.")
         return self
 
-
 def read_profile(connection, account, *, own=False):
     row = connection.execute(
         "SELECT display_name, visibility, share_availability FROM profiles WHERE account_id=?",
@@ -128,10 +123,8 @@ def read_profile(connection, account, *, own=False):
                        f"/api/sports/profiles/{account_code[0]}/avatar") if avatar and account_code else None,
     }
 
-
 class AvatarUpload(BaseModel):
     data: str = Field(min_length=1, max_length=699052)
-
 
 def router(db):
     routes = APIRouter(prefix="/api/sports/profiles", tags=["Sports profiles"])

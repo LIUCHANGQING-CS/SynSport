@@ -1,4 +1,3 @@
-"""Account-owned support tickets and bounded, downloadable attachments."""
 import base64
 import binascii
 import io
@@ -41,23 +40,19 @@ CREATE TABLE IF NOT EXISTS ticket_files (
 );
 """
 
-
 class Attachment(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     mime: str = Field(min_length=1, max_length=80)
     data: str = Field(min_length=1, max_length=MAX_BASE64)
-
 
 class TicketCreate(BaseModel):
     title: str = Field(min_length=3, max_length=120)
     body: str = Field(min_length=3, max_length=4000)
     attachment: Attachment | None = None
 
-
 class TicketReply(BaseModel):
     body: str = Field(min_length=1, max_length=4000)
     attachment: Attachment | None = None
-
 
 def decode_attachment(upload: Attachment | None):
     if upload is None:
@@ -90,16 +85,13 @@ def decode_attachment(upload: Attachment | None):
             raise HTTPException(422, "The image attachment is invalid.") from None
     return name, allowed[extension], content
 
-
 def ticket_number(ticket_id: int):
     return f"TK{ticket_id:06d}"
-
 
 def parse_number(number: str):
     if not re.fullmatch(r"TK[0-9]{6,}", number):
         raise HTTPException(404, "Ticket not found.")
     return int(number[2:])
-
 
 def accessible(connection, ticket_id: int, user):
     ticket = connection.execute("SELECT * FROM tickets WHERE id=?", (ticket_id,)).fetchone()
@@ -107,11 +99,9 @@ def accessible(connection, ticket_id: int, user):
         raise HTTPException(404, "Ticket not found.")
     return ticket
 
-
 def summary(row):
     return {"number": ticket_number(row["id"]), "title": row["title"], "created": row["created"],
             "updated": row["updated"], "message_count": row["message_count"]}
-
 
 def router(db):
     routes = APIRouter(prefix="/api/tickets", tags=["Support tickets"])
@@ -152,14 +142,17 @@ def router(db):
         with db() as connection:
             user = authenticate(connection, request)
             ticket = accessible(connection, ticket_id, user)
-            messages = connection.execute("SELECT m.id,m.body,m.created,m.account,a.username,a.role,"
+            messages = connection.execute("SELECT m.id,m.body,m.created,m.account,a.role,n.code AS account_code,"
+                                          "CASE WHEN p.visibility='members' THEN p.display_name END AS display_name,"
                                           "f.id AS file_id,f.name AS file_name,f.mime AS file_mime,length(f.content) AS file_size "
                                           "FROM ticket_messages m JOIN accounts a ON a.id=m.account "
+                                          "JOIN account_numbers n ON n.account_id=m.account "
+                                          "LEFT JOIN profiles p ON p.account_id=m.account "
                                           "LEFT JOIN ticket_files f ON f.message_id=m.id WHERE m.ticket_id=? ORDER BY m.id", (ticket_id,)).fetchall()
             return {"number": number, "title": ticket["title"], "created": ticket["created"],
                     "updated": ticket["updated"], "owner": ticket["account"] == user["id"],
                     "messages": [{"id": row["id"], "body": row["body"], "created": row["created"],
-                                  "author": "Support" if row["role"] == "admin" else row["username"],
+                                  "author": "Support" if row["role"] == "admin" else (row["display_name"] or row["account_code"]),
                                   "mine": row["account"] == user["id"],
                                   "attachment": {"id": row["file_id"], "name": row["file_name"],
                                                  "mime": row["file_mime"], "size": row["file_size"]} if row["file_id"] else None}
