@@ -72,9 +72,9 @@ class AuthenticationTests(unittest.TestCase):
         self.assertEqual(tables, {
             "accounts", "account_numbers", "verified_emails", "sessions", "login_limits", "audit",
             "auth_links", "auth_throttle", "challenge_receipts", "signup_links", "profiles",
-            "sports", "availability", "activities", "participants", "activity_waitlist", "session_chat_messages", "session_chat_reads", "profile_contacts", "profile_avatars",
+            "sports", "availability", "activities", "participants", "activity_waitlist", "attendance_records", "attendance_events", "session_chat_messages", "session_chat_reads", "profile_contacts", "profile_avatars",
             "tickets", "ticket_messages", "ticket_files", "member_settings", "messages",
-            "alerts", "clubs", "club_members", "tournaments", "tournament_entries",
+            "alerts", "clubs", "club_members", "tournaments", "tournament_entries", "reports",
         })
         self.assertEqual(application.database.name, "synsport.sqlite3")
 
