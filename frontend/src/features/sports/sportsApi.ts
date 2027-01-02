@@ -1,3 +1,5 @@
+import { isWorkspacePath } from '../../shared/routes'
+
 export const sports = ['badminton', 'basketball', 'football', 'running', 'tennis', 'volleyball', 'table-tennis', 'other'] as const
 export const skills = ['beginner', 'intermediate', 'advanced'] as const
 export const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -30,12 +32,17 @@ export type Session = {
   booking: typeof bookings[number]
   capacity: number
   rules: string
+  map_x?: number | null
+  map_y?: number | null
   status: 'draft' | 'published' | 'cancelled'
   organizer_code: string
   participant_count: number
   places: number
   owned: boolean
+  participation?: 'organizer' | 'confirmed' | 'waitlisted' | 'none'
+  attendance?: 'present' | 'absent' | null
   match?: { score: number; reasons: string[] }
+  conflicts?: { id: number; title: string; starts_at: string; ends_at: string; relation: 'organizer' | 'participant' }[]
 }
 
 export function label(value: string) {
@@ -51,10 +58,11 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (response.status === 401) {
-    const next = ['/sports','/dashboard','/ticket','/notifications','/partners','/facilities','/calendar','/tournaments','/clubs','/messages','/history','/statistics','/achievements','/settings'].includes(location.pathname) ? location.pathname + location.search : '/dashboard'
+    const next = isWorkspacePath(location.pathname) ? location.pathname + location.search : '/dashboard'
     location.assign('/login?' + new URLSearchParams({ next }))
+    throw new Error('Sign in to continue.')
   }
-  const data = await response.json()
+  const data = await response.json().catch(() => ({}))
   if (!response.ok) {
     const detail = data.detail
     throw new Error(typeof detail === 'string' ? detail

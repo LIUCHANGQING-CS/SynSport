@@ -21,8 +21,7 @@ function choose(value: 'accepted' | 'declined') {
   document.cookie = key + '=' + value + '; Path=/; Max-Age=15552000; SameSite=Lax' + secure
   preference.value = value
   closeSettings()
-}
-</script>
+}</script>
 
 <template>
   <button ref="trigger" class="cookie-trigger" type="button" aria-haspopup="dialog" @click="openSettings">Cookie settings</button>

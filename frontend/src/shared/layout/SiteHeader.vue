@@ -1,7 +1,6 @@
 <script setup lang="ts">
 defineProps<{ session: 'checking' | 'signed-in' | 'signed-out' }>()
-const path = location.pathname.replace(/\/$/, '')
-</script>
+const path = location.pathname.replace(/\/$/, '')</script>
 
 <template>
   <header class="site-header">

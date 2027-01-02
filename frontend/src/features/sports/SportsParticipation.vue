@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import { api, errorText, label, type Session } from './sportsApi'
 
 const props = defineProps<{ state: 'confirmed' | 'waitlisted' }>()
-type Participation = Session & { participation: 'confirmed' | 'waitlisted'; waitlist_position: number | null }
+type Participation = Session & { participation: 'confirmed' | 'waitlisted'; waitlist_position: number | null; joined_at: string | null }
 const activities = ref<Participation[]>([])
 const loading = ref(false)
 const busy = ref(false)
@@ -30,8 +30,7 @@ async function leave(activity: Participation) {
   } catch (cause) { error.value = errorText(cause) }
   finally { busy.value = false }
 }
-watch(() => props.state, () => { void load() }, { immediate: true })
-</script>
+watch(() => props.state, () => { void load() }, { immediate: true })</script>
 
 <template>
   <section class="participation-page" :aria-busy="loading || busy">
@@ -45,8 +44,11 @@ watch(() => props.state, () => { void load() }, { immediate: true })
         <h2 class="text-xl font-semibold">{{ activity.title }}</h2>
         <p class="mt-2">{{ label(activity.sport) }} · {{ campusDate.format(new Date(activity.starts_at)) }} MYT</p>
         <p class="mt-1">{{ activity.venue }} · {{ activity.location }}</p>
+        <p class="mt-1">Organiser: {{ activity.organizer_code }}</p>
         <p class="mt-1">Booking: {{ label(activity.booking) }} (organiser reported)</p>
         <p class="mt-2 font-semibold" role="status">{{ activity.participation === 'confirmed' ? 'RSVP confirmed' : 'Waitlist position #' + activity.waitlist_position }}</p>
+        <p v-if="state === 'waitlisted'" class="mt-1 text-sm text-muted">{{ activity.places > 0 ? activity.places + ' open place(s)' : 'Currently full' }} · You will be promoted automatically when a place opens.</p>
+        <p v-if="activity.joined_at" class="mt-1 text-sm text-muted">Joined waitlist: {{ campusDate.format(new Date(activity.joined_at)) }} MYT</p>
         <p v-if="activity.status === 'cancelled'" class="mt-1">Session cancelled</p>
         <div class="mt-4 flex flex-wrap gap-2">
           <a v-if="activity.status === 'published'" class="secondary" :href="'/sports?view=discover&activity=' + activity.id">View session</a>

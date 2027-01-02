@@ -1,6 +1,5 @@
 <script setup lang="ts">
-defineProps<{ page: 'how-it-works' | 'community' | 'contact' }>()
-</script>
+defineProps<{ page: 'how-it-works' | 'community' | 'contact' }>()</script>
 
 <template>
   <div class="info-page">

@@ -6,8 +6,7 @@ defineProps<{ showCookieSettings: boolean }>()
 const primaryLinks = [
   { label: 'About us', href: '/about' },
   { label: 'Contact us', href: '/contact' },
-]
-</script>
+]</script>
 
 <template>
   <footer class="global-footer">

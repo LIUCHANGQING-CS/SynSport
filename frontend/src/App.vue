@@ -1500,7 +1500,7 @@ onMounted(() => {
     } else if (studyId) {
       const detail = await request<PublicStudyDetail>('/studies/' + studyId)
       publicStudy.value = detail
-    } else publicStudies.value = await request('/studies')
+    } else if (studiesPage) publicStudies.value = await request('/studies')
   })
 })
 watch([stage, done], async () => {
