@@ -69,7 +69,7 @@ function load() {
   }
   script = document.createElement('script')
   const scriptUrl = new URL('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit')
-  // The browser can keep a removed script request in flight and reuse it on retry.
+
   if (attempt > 1) scriptUrl.searchParams.set('_retry', String(Date.now()))
   script.src = scriptUrl.href
   script.async = true
@@ -116,8 +116,7 @@ function render(attempt: number) {
 
 onMounted(load)
 onBeforeUnmount(disposeAttempt)
-defineExpose({ reset })
-</script>
+defineExpose({ reset })</script>
 
 <template>
   <div class="min-w-0">

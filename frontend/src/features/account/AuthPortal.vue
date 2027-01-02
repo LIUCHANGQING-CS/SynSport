@@ -14,9 +14,9 @@ let nextWorkspace = requestedWorkspace ?? '/dashboard'
 try {
   if (requestedWorkspace) sessionStorage.setItem(returnKey, requestedWorkspace)
   else nextWorkspace = workspaceReturn(sessionStorage.getItem(returnKey)) ?? '/dashboard'
-} catch { /* The sign-in page still works with browser storage disabled. */ }
+} catch {  }
 function goToWorkspace() {
-  try { sessionStorage.removeItem(returnKey) } catch { /* The destination stays validated. */ }
+  try { sessionStorage.removeItem(returnKey) } catch {  }
   location.replace(nextWorkspace)
 }
 const fragment = new URLSearchParams(location.hash.slice(1))
@@ -128,7 +128,7 @@ async function restoreSignInSession() {
       return
     }
   } catch {
-    // A session lookup can fail independently of the available sign-in methods.
+
   }
 }
 
@@ -203,8 +203,7 @@ async function submit() {
     verification.value?.reset()
     busy.value = false
   }
-}
-</script>
+}</script>
 
 <template>
   <div class="flex min-h-dvh flex-col">
